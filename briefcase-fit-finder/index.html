@@ -1,0 +1,357 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Briefcase Fit Finder – Marcellino NY</title>
+<style>
+  :root{
+    --bg:#f6f1e8; --card:#fffdf8; --ink:#2b1d14; --muted:#6f5f52; --line:#dcd0bd;
+    --accent:#7a3e1d; --accent-ink:#fff; --ok:#2f6b3a; --warn:#9a6a00; --bad:#a3342a;
+    --ok-bg:#e6f1e4; --warn-bg:#fbf0cf; --bad-bg:#f7dfdb;
+  }
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+  .wrap{max-width:1040px;margin:0 auto;padding:18px 16px 28px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:1.55rem;margin:0;letter-spacing:.2px}
+  .sub{color:var(--muted);margin:2px 0 0;font-size:.95rem}
+  button,select,input{font:inherit;color:inherit}
+  .btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .btn:focus-visible,select:focus-visible,input:focus-visible,summary:focus-visible,a:focus-visible{outline:3px solid #c98a5a;outline-offset:2px}
+  .grid{display:grid;grid-template-columns:minmax(0,5fr) minmax(0,7fr);gap:16px}
+  @media (max-width:820px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{font-size:1.05rem;margin:0 0 10px}
+  label{display:block;font-size:.92rem;margin:12px 0 4px;color:var(--muted)}
+  select,input[type=number]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .val{font-variant-numeric:tabular-nums;color:var(--ink)}
+  .three{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .hint{font-size:.82rem;color:var(--muted);margin-top:4px}
+  .pick{border:2px solid var(--accent)}
+  .pick h2{display:flex;gap:8px;align-items:center;flex-wrap:wrap}
+  .tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .tag.ok{background:var(--ok-bg);color:var(--ok);border-color:#b9d6b4}
+  .tag.warn{background:var(--warn-bg);color:var(--warn);border-color:#e6cf86}
+  .tag.bad{background:var(--bad-bg);color:var(--bad);border-color:#e3b3ac}
+  table{width:100%;border-collapse:collapse;font-size:.92rem;margin:8px 0}
+  th,td{text-align:left;padding:6px 6px;border-bottom:1px solid var(--line);vertical-align:top}
+  th{font-weight:600;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+  td.num{font-variant-numeric:tabular-nums;white-space:nowrap}
+  ul.models{margin:6px 0 0;padding-left:18px}
+  ul.models li{margin:2px 0}
+  a{color:var(--accent)}
+  .others .opt{display:flex;justify-content:space-between;gap:10px;align-items:center;padding:8px 0;border-top:1px solid var(--line)}
+  .others .opt:first-of-type{border-top:0}
+  .why{font-size:.85rem;color:var(--muted)}
+  svg{width:100%;height:auto;display:block;margin:8px 0}
+  details{margin-top:12px;font-size:.9rem}
+  summary{cursor:pointer;color:var(--accent)}
+  .adv{display:grid;grid-template-columns:repeat(3,1fr);gap:8px}
+  .note{font-size:.82rem;color:var(--muted);margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+  /* when real fullscreen is on, use the room */
+  :fullscreen .wrap{max-width:1280px}
+  :fullscreen body,:fullscreen{background:var(--bg);overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Briefcase Fit Finder</h1>
+      <p class="sub">Enter your laptop and what you carry. Get the Marcellino size and its dimensions.</p>
+    </div>
+    <button class="btn" id="fs" type="button" aria-pressed="false">⛶ Full screen</button>
+  </header>
+
+  <div class="grid">
+    <section class="card" aria-label="Your gear">
+      <h2>What do you carry?</h2>
+
+      <label for="laptop">Laptop</label>
+      <select id="laptop"></select>
+      <div id="custom" hidden>
+        <div class="three">
+          <div><label for="cw">Width (in)</label><input id="cw" type="number" step="0.01" min="5" max="20" value="14"></div>
+          <div><label for="cd">Depth (in)</label><input id="cd" type="number" step="0.01" min="4" max="15" value="9.5"></div>
+          <div><label for="ct">Thickness (in)</label><input id="ct" type="number" step="0.01" min="0.2" max="2" value="0.7"></div>
+        </div>
+        <div class="hint">Measure the closed laptop: left to right, front edge to hinge, and thickest point. The screen size on the label is a diagonal, not a width.</div>
+      </div>
+      <div class="hint" id="laptopSpec"></div>
+
+      <label for="sleeve">Sleeve or case on the laptop</label>
+      <select id="sleeve">
+        <option value="0">None</option>
+        <option value="0.25">Slim sleeve (adds about 0.25 in)</option>
+        <option value="0.5">Padded sleeve (adds about 0.5 in)</option>
+      </select>
+
+      <label for="paper">Paper</label>
+      <select id="paper">
+        <option value="none">None</option>
+        <option value="letter">Letter (8.5 × 11 in)</option>
+        <option value="legal">Legal (8.5 × 14 in)</option>
+      </select>
+
+      <label for="stack"><span class="row"><span>Paper and folders, packed thickness</span><span class="val" id="stackV"></span></span></label>
+      <input id="stack" type="range" min="0" max="4" step="0.25" value="1">
+      <div class="hint">A legal pad and a few files run thinner than a loaded expanding file. Pack a normal day, not the worst one.</div>
+
+      <label for="gear"><span class="row"><span>Charger, tablet, other gear, stacked thickness</span><span class="val" id="gearV"></span></span></label>
+      <input id="gear" type="range" min="0" max="3" step="0.25" value="0.5">
+
+      <details>
+        <summary>Planning allowances (advanced)</summary>
+        <p class="hint">Marcellino lists exterior sizes. Leather walls, seams and stitched pockets take interior room, so the finder subtracts these allowances. Change them if you have measured an interior.</p>
+        <div class="adv">
+          <div><label for="aw">Width (in)</label><input id="aw" type="number" step="0.25" min="0" max="4" value="1.5"></div>
+          <div><label for="ah">Height (in)</label><input id="ah" type="number" step="0.25" min="0" max="4" value="1.5"></div>
+          <div><label for="ad">Per section (in)</label><input id="ad" type="number" step="0.25" min="0" max="2" value="0.5"></div>
+        </div>
+      </details>
+    </section>
+
+    <section aria-live="polite">
+      <div id="result"></div>
+      <div class="card others" style="margin-top:16px">
+        <h2>Every size, checked against your gear</h2>
+        <div id="all"></div>
+      </div>
+    </section>
+  </div>
+
+  <details class="note" open>
+    <summary>How this is worked out, and where the numbers come from</summary>
+    <p>Exterior sizes are the listed sizes on marcellinony.com (width × height × depth, inches). The finder estimates interior room by subtracting the planning allowances above. Marcellino has not published measured interiors, so treat a "tight" result as a question for the maker: <a href="mailto:jp@marcellinony.com">jp@marcellinony.com</a>. Any size can be made to order.</p>
+    <p>Laptop sizes come from the makers' own spec pages:
+      <a href="https://www.apple.com/macbook-air/specs/" target="_blank" rel="noopener">Apple MacBook Air</a>,
+      <a href="https://support.apple.com/en-us/126318" target="_blank" rel="noopener">Apple MacBook Pro 14</a>,
+      <a href="https://www.apple.com/macbook-pro-14-and-16/specs/" target="_blank" rel="noopener">Apple MacBook Pro 16</a>,
+      <a href="https://www.dell.com/en-in/shop/computer-pcs/lp/xps-laptops" target="_blank" rel="noopener">Dell XPS 13 and 14</a>,
+      <a href="https://www.lg.com/global/business/monitors-pcs/laptops/gram-pro/17z90tp/" target="_blank" rel="noopener">LG gram Pro 17</a>.
+      Sleeve, paper-stack and gear figures are planning inputs you choose, not measurements of a product.</p>
+  </details>
+</div>
+
+<script>
+(function(){
+  "use strict";
+  // ---- Data ------------------------------------------------------------
+  // Laptops: [label, width, depth, thickness] in inches, from manufacturer spec pages.
+  var LAPTOPS = {
+    mba13: ["MacBook Air 13-inch", 11.97, 8.46, 0.44],
+    mba15: ["MacBook Air 15-inch", 13.40, 9.35, 0.45],
+    mbp14: ["MacBook Pro 14-inch", 12.31, 8.71, 0.61],
+    mbp16: ["MacBook Pro 16-inch", 14.01, 9.77, 0.66],
+    xps13: ["Dell XPS 13 (13.4-inch)", 11.69, 7.90, 0.50],
+    xps14: ["Dell XPS 14", 12.19, 8.26, 0.58],
+    gram17: ["LG gram Pro 17-inch", 14.9, 10.4, 0.57]
+  };
+  var PAPER = { none:[0,0], letter:[11,8.5], legal:[14,8.5] }; // long edge, short edge
+
+  // Sizes from the live listings on marcellinony.com. sections = nominal depth of each section, inches.
+  var SIZES = [
+    { id:"A", name:"Single section, 2.5 in", ext:[16,12,2.5], sections:[2.5], models:[
+        ["Habermas 2072 (bridle, single)","https://marcellinony.com/product/habermas-2072/"],
+        ["Habermas 2076 (harness, single)","https://marcellinony.com/product/habermas-2076-harness-leather-briefcase-single/"],
+        ["Habermas 2077 (bridle, single)","https://marcellinony.com/product/habermas-2077-bridle-leather-briefcase-single/"] ]},
+    { id:"B", name:"Single section, 3 in", ext:[16,12,3], sections:[3], models:[
+        ["Wallace 2088 (harness, single)","https://marcellinony.com/product/hermann-oak-harness-leather-single-section-briefcase/"] ]},
+    { id:"C", name:"Double section, 4 in", ext:[16,12,4], sections:[2,2], models:[
+        ["Habermas 2074","https://marcellinony.com/product/habermas-2074-briefcase/"],
+        ["Habermas 2074 (Hermann Oak harness)","https://marcellinony.com/product/habermas-2075-briefcase-harness-leather-by-hermann-oak/"],
+        ["Wallace 2089 (natural vegetable tan)","https://marcellinony.com/product/natural-wallace-leather-briefcase-2g/"],
+        ["Wallace 2220b (bridle)","https://marcellinony.com/product/wallace-2220b/"],
+        ["Woodhull 4752 (Hermann Oak harness)","https://marcellinony.com/product/4752-briefcase-harness-leather-by-hermann-oak/"] ]},
+    { id:"D", name:"Triple section, 6 in", ext:[16,12,6], sections:[2,2,2], models:[
+        ["Habermas 2075 (triple)","https://marcellinony.com/product/habermas-260-x-large-tan-olive-suede/"] ]},
+    { id:"E", name:"XX-Large, four sections, 8 in", ext:[18,13,8], sections:[2,2,2,2], models:[
+        ["Woodhull 4703 (removable pivot flap)","https://marcellinony.com/product/woodhull-4703-briefcase-xx-large-removable-pivot-flap/"] ]}
+  ];
+
+  // ---- Helpers ---------------------------------------------------------
+  var $ = function(id){ return document.getElementById(id); };
+  var fmt = function(n){ return (Math.round(n*100)/100).toString(); };
+  var num = function(id, d){ var v = parseFloat($(id).value); return isFinite(v) ? v : d; };
+
+  var sel = $("laptop");
+  Object.keys(LAPTOPS).forEach(function(k){
+    var o = document.createElement("option"); o.value = k; o.textContent = LAPTOPS[k][0]; sel.appendChild(o);
+  });
+  var oc = document.createElement("option"); oc.value = "custom"; oc.textContent = "Other (enter my own measurements)"; sel.appendChild(oc);
+
+  // URL parameters, so a post can open a preset: ?laptop=mbp16&paper=legal&stack=1.5&gear=0.5&sleeve=0.25
+  (function(){
+    var p = new URLSearchParams(location.search);
+    if (p.get("laptop") && (LAPTOPS[p.get("laptop")] || p.get("laptop")==="custom")) sel.value = p.get("laptop");
+    if (p.get("paper") && PAPER[p.get("paper")]) $("paper").value = p.get("paper");
+    if (p.get("sleeve") && ["0","0.25","0.5"].indexOf(p.get("sleeve")) > -1) $("sleeve").value = p.get("sleeve");
+    var s = parseFloat(p.get("stack")); if (isFinite(s)) $("stack").value = Math.min(4, Math.max(0, s));
+    var g = parseFloat(p.get("gear"));  if (isFinite(g)) $("gear").value  = Math.min(3, Math.max(0, g));
+  })();
+
+  function laptop(){
+    if (sel.value === "custom"){
+      return { name:"Your laptop", w:num("cw",14), d:num("cd",9.5), t:num("ct",0.7), custom:true };
+    }
+    var L = LAPTOPS[sel.value];
+    return { name:L[0], w:L[1], d:L[2], t:L[3] };
+  }
+
+  // ---- Fit logic -------------------------------------------------------
+  function evaluate(size, g){
+    var iw = size.ext[0] - g.aw, ih = size.ext[1] - g.ah;
+    var usable = size.sections.map(function(s){ return Math.max(0, s - g.ad); });
+    var totalDepth = usable.reduce(function(a,b){ return a+b; }, 0);
+    var maxSection = Math.max.apply(null, usable);
+    var lapStack = g.lap.t + g.sleeve;
+    var docs = g.stack + g.gear;
+
+    var checks = [];
+    // laptop footprint
+    checks.push({ k:"Laptop width", need:g.lap.w, have:iw, unit:"in" });
+    checks.push({ k:"Laptop depth", need:g.lap.d, have:ih, unit:"in" });
+    // paper footprint
+    if (g.paper !== "none"){
+      checks.push({ k:"Paper long edge", need:PAPER[g.paper][0], have:iw, unit:"in" });
+      checks.push({ k:"Paper short edge", need:PAPER[g.paper][1], have:ih, unit:"in" });
+    }
+    // thickness: laptop must sit in one section; everything else shares what remains
+    var depthNeed, depthHave, depthNote;
+    if (size.sections.length === 1){
+      depthNeed = lapStack + docs; depthHave = totalDepth;
+      depthNote = "Everything shares one section";
+    } else {
+      depthNeed = lapStack + docs; depthHave = totalDepth;
+      depthNote = "Laptop in one section, paper and gear in the rest";
+    }
+    var lapFits = lapStack <= maxSection + 1e-9;
+    checks.push({ k:"Stack thickness", need:depthNeed, have:depthHave, unit:"in", note:depthNote });
+    checks.push({ k:"Laptop section", need:lapStack, have:maxSection, unit:"in", note:"Laptop plus sleeve in a single section" });
+
+    var worst = Infinity, status = "ok", fails = [], tights = [];
+    checks.forEach(function(c){
+      c.margin = c.have - c.need;
+      worst = Math.min(worst, c.margin);
+      if (c.margin < 0){ c.state = "bad"; fails.push(c.k); }
+      else if (c.margin < 0.25){ c.state = "warn"; tights.push(c.k); }
+      else c.state = "ok";
+    });
+    if (fails.length) status = "bad"; else if (tights.length) status = "warn";
+    return { size:size, iw:iw, ih:ih, usable:usable, checks:checks, status:status, fails:fails, tights:tights, worst:worst, lapFits:lapFits };
+  }
+
+  // ---- Rendering -------------------------------------------------------
+  function chip(state, text){ return '<span class="tag '+state+'">'+text+'</span>'; }
+  var LABEL = { ok:"Fits", warn:"Tight", bad:"Does not fit" };
+
+  function esc(s){ return String(s).replace(/[&<>"]/g, function(c){ return {"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;"}[c]; }); }
+
+  function diagram(ev, g){
+    // interior footprint to scale, laptop and paper drawn inside (or overflowing)
+    var scale = 16, pad = 14;
+    var iw = ev.iw, ih = ev.ih;
+    var maxW = Math.max(iw, g.lap.w, g.paper!=="none" ? PAPER[g.paper][0] : 0);
+    var maxH = Math.max(ih, g.lap.d, g.paper!=="none" ? PAPER[g.paper][1] : 0);
+    var W = maxW*scale + pad*2, H = maxH*scale + pad*2 + 18;
+    var s = '<svg viewBox="0 0 '+W+' '+H+'" role="img" aria-label="Laptop and paper footprint against the estimated interior of the '+esc(ev.size.name)+'">';
+    s += '<rect x="'+pad+'" y="'+pad+'" width="'+(iw*scale)+'" height="'+(ih*scale)+'" rx="6" fill="#efe4d0" stroke="#7a3e1d" stroke-width="2"/>';
+    if (g.paper !== "none"){
+      var pw = PAPER[g.paper][0]*scale, ph = PAPER[g.paper][1]*scale;
+      s += '<rect x="'+(pad+2)+'" y="'+(pad+2)+'" width="'+pw+'" height="'+ph+'" fill="#fff" stroke="#b9a58c" stroke-dasharray="5 3"/>';
+      s += '<text x="'+(pad+8)+'" y="'+(pad+ph-6)+'" font-size="11" fill="#6f5f52">'+(g.paper==="legal"?"Legal":"Letter")+' sheet</text>';
+    }
+    var lw = g.lap.w*scale, lh = g.lap.d*scale;
+    var lx = pad + (iw*scale - lw)/2, ly = pad + (ih*scale - lh)/2;
+    var bad = (g.lap.w > iw) || (g.lap.d > ih);
+    s += '<rect x="'+lx+'" y="'+ly+'" width="'+lw+'" height="'+lh+'" rx="4" fill="'+(bad?'#f7dfdb':'#cdd9e6')+'" stroke="'+(bad?'#a3342a':'#44566b')+'" stroke-width="2"/>';
+    s += '<text x="'+(lx+lw/2)+'" y="'+(ly+lh/2+4)+'" text-anchor="middle" font-size="12" fill="#2b1d14">'+esc(g.lap.name)+'</text>';
+    s += '<text x="'+pad+'" y="'+(H-4)+'" font-size="11" fill="#6f5f52">Estimated interior '+fmt(iw)+' × '+fmt(ih)+' in, drawn to scale</text>';
+    s += '</svg>';
+    return s;
+  }
+
+  function render(){
+    var lap = laptop();
+    $("custom").hidden = sel.value !== "custom";
+    $("laptopSpec").textContent = sel.value === "custom"
+      ? "" : lap.w + " × " + lap.d + " × " + lap.t + " in (width × depth × thickness), closed.";
+    $("stackV").textContent = fmt(num("stack",1)) + " in";
+    $("gearV").textContent  = fmt(num("gear",0.5)) + " in";
+
+    var g = {
+      lap: lap, sleeve: num("sleeve",0), paper: $("paper").value,
+      stack: num("stack",1), gear: num("gear",0.5),
+      aw: num("aw",1.5), ah: num("ah",1.5), ad: num("ad",0.5)
+    };
+    var evs = SIZES.map(function(s){ return evaluate(s, g); });
+
+    // smallest size that fits with room; else smallest that fits tight; else none
+    var best = null, i;
+    for (i=0;i<evs.length;i++){ if (evs[i].status === "ok"){ best = evs[i]; break; } }
+    if (!best){ for (i=0;i<evs.length;i++){ if (evs[i].status === "warn"){ best = evs[i]; break; } } }
+
+    var out = "";
+    if (best){
+      var sz = best.size;
+      out += '<div class="card pick"><h2>'+esc(sz.name)+' '+chip(best.status, best.status==="ok"?"Recommended":"Tightest workable")+'</h2>';
+      out += '<div><strong>Exterior '+sz.ext[0]+' × '+sz.ext[1]+' × '+sz.ext[2]+' in</strong> (width × height × depth). Estimated interior about '+fmt(best.iw)+' × '+fmt(best.ih)+' in.</div>';
+      out += '<div class="hint">Sections: '+sz.sections.map(function(s){return fmt(s)+" in";}).join(" + ")+' nominal. Listed models in this size:</div>';
+      out += '<ul class="models">'+sz.models.map(function(m){ return '<li><a href="'+m[1]+'" target="_blank" rel="noopener">'+esc(m[0])+'</a></li>'; }).join("")+'</ul>';
+      out += diagram(best, g);
+      out += '<table><thead><tr><th>Check</th><th>You need</th><th>Room</th><th>Left over</th></tr></thead><tbody>';
+      best.checks.forEach(function(c){
+        out += '<tr><td>'+esc(c.k)+'</td><td class="num">'+fmt(c.need)+' in</td><td class="num">'+fmt(c.have)+' in</td><td class="num">'+chip(c.state, (c.margin>=0?"+":"")+fmt(c.margin)+' in')+'</td></tr>';
+      });
+      out += '</tbody></table>';
+      if (best.status === "warn") out += '<div class="hint">Something here has under a quarter inch to spare. Ask the maker to confirm before ordering: jp@marcellinony.com.</div>';
+    } else {
+      var smallestFail = evs[evs.length-1];
+      out += '<div class="card pick"><h2>Larger than the listed sizes '+chip("bad","No standard fit")+'</h2>';
+      out += '<p>Your gear does not fit any listed size, even the XX-Large ('+SIZES[SIZES.length-1].ext.join(" × ")+' in). What blocks it: <strong>'+esc(smallestFail.fails.join(", "))+'</strong>.</p>';
+      out += '<p>Marcellino builds to order, so a custom size is possible. Send the laptop model, the paper size and the stack you carry to <a href="mailto:jp@marcellinony.com">jp@marcellinony.com</a>.</p></div>';
+    }
+    $("result").innerHTML = out;
+
+    var all = "";
+    evs.forEach(function(ev){
+      var why = ev.status==="ok" ? "Smallest margin "+fmt(ev.worst)+" in"
+              : ev.status==="warn" ? "Tight: "+ev.tights.join(", ")
+              : "Short on: "+ev.fails.join(", ");
+      all += '<div class="opt"><div><strong>'+esc(ev.size.name)+'</strong><div class="why">'+ev.size.ext.join(" × ")+' in exterior. '+esc(why)+'</div></div>'+chip(ev.status, LABEL[ev.status])+'</div>';
+    });
+    $("all").innerHTML = all;
+  }
+
+  ["laptop","cw","cd","ct","sleeve","paper","stack","gear","aw","ah","ad"].forEach(function(id){
+    $(id).addEventListener("input", render);
+    $(id).addEventListener("change", render);
+  });
+
+  // ---- Full screen -----------------------------------------------------
+  var fs = $("fs");
+  function isFull(){ return !!(document.fullscreenElement || document.webkitFullscreenElement); }
+  function sync(){ var on = isFull(); fs.textContent = on ? "✕ Exit full screen" : "⛶ Full screen"; fs.setAttribute("aria-pressed", on ? "true" : "false"); }
+  fs.addEventListener("click", function(){
+    var el = document.documentElement;
+    if (isFull()){
+      (document.exitFullscreen || document.webkitExitFullscreen).call(document);
+      return;
+    }
+    var req = el.requestFullscreen || el.webkitRequestFullscreen;
+    if (!req){ window.open(location.href, "_blank", "noopener"); return; }
+    var r = req.call(el);
+    if (r && r.catch){ r.catch(function(){ window.open(location.href, "_blank", "noopener"); }); }
+  });
+  document.addEventListener("fullscreenchange", sync);
+  document.addEventListener("webkitfullscreenchange", sync);
+
+  render();
+})();
+</script>
+</body>
+</html>
