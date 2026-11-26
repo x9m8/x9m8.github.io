@@ -1,0 +1,291 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: When Clicks Turn Into a Note | x9m8</title>
+<meta name="description" content="Speed up a train of clicks and hear rhythm turn into pitch. Live period, note name, waveform and harmonic spectrum, with sound.">
+<style>
+:root{--bg:#0b0b0f;--panel:#14141b;--line:#262633;--ink:#ecebf2;--mute:#9a98ab;--acc:#ffd24a;--red:#ff6b5e;--blue:#5cc8ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;min-height:0}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:15px;margin:0 8px 0 0;font-weight:600;letter-spacing:.02em;color:var(--acc)}
+header .sp{flex:1}
+button{background:#1d1d28;color:var(--ink);border:1px solid #33334a;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#241c00;border-color:var(--acc)}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block;touch-action:none}
+#ctl{padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#ctl .big{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
+#ctl .big b{color:var(--ink);font-weight:600;font-size:15px}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.chips{display:flex;flex-wrap:wrap;gap:6px;margin:6px 0 2px}
+.chips button{padding:4px 9px;font-size:12px}
+.row2{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 16px;margin-top:6px}
+.row2 label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
+.row2 label b{color:var(--ink);font-weight:500}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+#readout{display:grid;grid-template-columns:1fr 1fr;gap:2px 14px;padding:6px 12px;background:var(--bg);border-top:1px solid var(--line);font-size:13px}
+#readout .a{color:var(--ink)} #readout .b{color:var(--acc)} #readout .c{color:var(--ink)} #readout .d{color:var(--mute)}
+#note{font-size:11px;color:var(--mute);margin-top:6px;line-height:1.35}
+#note summary{cursor:pointer;color:var(--mute)}
+#note p{margin:4px 0 0}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<h1>Visual Math: When Clicks Turn Into a Note</h1>
+<span class="sp"></span>
+<div class="row">
+<button id="bSweep">Sweep 1 to 2000</button>
+<button id="bSound">Sound</button>
+<button id="bFS">Full screen</button>
+</div>
+</header>
+<div id="stage"><canvas id="cv"></canvas></div>
+<div id="readout"><span class="a" id="r1"></span><span class="c" id="r3"></span><span class="b" id="r2"></span><span class="d" id="r4"></span></div>
+<div id="ctl">
+<label class="big">Click rate: <b id="fVal">2.00 clicks per second</b>
+<input id="f" type="range" min="0" max="2000" value="0" aria-label="Click rate, log scale"></label>
+<div class="chips" id="chips"></div>
+<div class="row2">
+<label>Volume: <b id="vVal">25%</b><input id="vol" type="range" min="0" max="100" value="25"></label>
+</div>
+<details id="note"><summary>Where the 20 Hz and 50 Hz zones come from</summary><p>Each click is a short 2.5 kHz tick that fades in 0.4 ms. The rate decides the pitch; the tick shape only shapes the tone. The 20 Hz and 50 Hz zones come from listener reports in one click-train study (Ungan and Yagcioglu, 2014); other studies put the lowest melodic pitch near 30 Hz. The boundaries shift with the listener and the click.</p></details>
+</div>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d');
+let W=0,H=0,dpr=1;
+const FMIN=1, FMAX=2000, POSMAX=2000;
+const TAU=0.0004, F0=2500, W0=2*Math.PI*F0, A_=1/TAU, PLEN=0.003;
+let f=2, scroll=0, last=performance.now(), flashT=-1, flashPh=0;
+let sweep=false;
+
+function posToF(p){ return Math.pow(FMAX/FMIN, p/POSMAX)*FMIN; }
+function fToPos(x){ return Math.round(Math.log(x/FMIN)/Math.log(FMAX/FMIN)*POSMAX); }
+function g(d){ return d>=0 ? Math.exp(-d/TAU)*Math.sin(W0*d) : 0; }
+function Gmag(w){ const re=A_*A_-w*w+W0*W0, im=2*A_*w; return W0/Math.sqrt(re*re+im*im); }
+const NAMES=['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+function noteOf(x){ const m=69+12*Math.log2(x/440), r=Math.round(m); const cents=Math.round((m-r)*100); return {name:NAMES[((r%12)+12)%12]+(Math.floor(r/12)-1), cents}; }
+function fmtF(x){ return x<10? x.toFixed(2) : x<100? x.toFixed(1) : x.toFixed(1); }
+function fmtT(ms){ return ms>=100? ms.toFixed(0) : ms>=10? ms.toFixed(1) : ms.toFixed(2); }
+function setF(x,fromSlider){
+  f=Math.max(FMIN,Math.min(FMAX,x));
+  if(!fromSlider) $('f').value=fToPos(f);
+  $('fVal').textContent=fmtF(f)+' clicks per second';
+  if(node) node.port.postMessage({f:f});
+}
+
+// ---------- audio ----------
+let ac=null,node=null,gain=null,an=null,soundOn=false;
+const workletSrc=`
+class P extends AudioWorkletProcessor{
+ constructor(){super();this.f=2;this.ph=0;this.pu=[];this.n=0;
+  this.port.onmessage=e=>{if(e.data.f!==undefined)this.f=e.data.f;};}
+ process(i,o){
+  const out=o[0][0],sr=sampleRate,tau=${TAU},w0=${W0},len=${PLEN};
+  for(let k=0;k<out.length;k++){
+   const inc=this.f/sr; this.ph+=inc;
+   if(this.ph>=1){this.ph-=1; this.pu.push(this.n+k-this.ph/inc); if(this.f<30)this.port.postMessage({c:1});}
+   let s=0;
+   for(let j=this.pu.length-1;j>=0;j--){
+    const d=(this.n+k-this.pu[j])/sr;
+    if(d>len){this.pu.splice(j,1);continue;}
+    if(d>=0)s+=Math.exp(-d/tau)*Math.sin(w0*d);
+   }
+   out[k]=s;
+  }
+  this.n+=out.length; return true;
+ }
+}
+registerProcessor('click-train',P);`;
+async function startSound(){
+  if(!ac){
+    const AC=window.AudioContext||window.webkitAudioContext;
+    ac=new AC();
+    const url=URL.createObjectURL(new Blob([workletSrc],{type:'application/javascript'}));
+    await ac.audioWorklet.addModule(url);
+    node=new AudioWorkletNode(ac,'click-train',{numberOfInputs:0,outputChannelCount:[1]});
+    node.port.onmessage=()=>{ flashT=performance.now(); };
+    const shaper=ac.createWaveShaper(); const c=new Float32Array(1024);
+    for(let i=0;i<1024;i++){const x=i/511.5-1; c[i]=Math.tanh(1.4*x);} shaper.curve=c;
+    gain=ac.createGain(); gain.gain.value=0;
+    an=ac.createAnalyser(); an.fftSize=4096;
+    node.connect(shaper); shaper.connect(gain); gain.connect(an); an.connect(ac.destination);
+    node.port.postMessage({f:f});
+    window.__mm={ac,an,get f(){return f;}};
+  }
+  if(ac.state==='suspended') await ac.resume();
+  gain.gain.cancelScheduledValues(ac.currentTime);
+  gain.gain.setTargetAtTime(vol(),ac.currentTime,0.03);
+  soundOn=true; $('bSound').classList.add('on'); $('bSound').textContent='Sound on';
+}
+function stopSound(){
+  if(gain){ gain.gain.cancelScheduledValues(ac.currentTime); gain.gain.setTargetAtTime(0,ac.currentTime,0.03); }
+  soundOn=false; $('bSound').classList.remove('on'); $('bSound').textContent='Sound';
+}
+function vol(){ const v=+$('vol').value/100; return v*v*0.9; }
+
+// ---------- layout ----------
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const r=cv.getBoundingClientRect(); W=r.width; H=r.height;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+function panels(){
+  const pad=12;
+  if(H>W*0.8){ // portrait: give the ruler and readout more room
+    return {
+      A:{x:pad,y:4,w:W-2*pad,h:H*0.24},
+      B:{x:pad,y:H*0.27,w:W-2*pad,h:H*0.23},
+      C:{x:pad,y:H*0.52,w:W-2*pad,h:H*0.48-4}
+    };
+  }
+  return {
+    A:{x:pad,y:6,w:W-2*pad,h:H*0.29},
+    B:{x:pad,y:H*0.33,w:W-2*pad,h:H*0.27},
+    C:{x:pad,y:H*0.64,w:W-2*pad,h:H*0.36-6}
+  };
+}
+function label(t,x,y,col,size,align){ ctx.fillStyle=col||'#9a98ab'; ctx.font=(size||12)+'px system-ui,sans-serif'; ctx.textAlign=align||'left'; ctx.fillText(t,x,y); }
+
+// ---------- panel A: clicks in time ----------
+function drawA(p){
+  const T=1/f, win=6*T;
+  label('Clicks in time',p.x,p.y+12,'#9a98ab',12);
+  label('window: '+(win>=1?win.toFixed(2)+' s':fmtT(win*1000)+' ms'),p.x+p.w,p.y+12,'#9a98ab',12,'right');
+  const top=p.y+22,bot=p.y+p.h-4,mid=(top+bot)/2,amp=(bot-top)/2*0.9;
+  ctx.strokeStyle='#262633'; ctx.beginPath(); ctx.moveTo(p.x,mid); ctx.lineTo(p.x+p.w,mid); ctx.stroke();
+  const off=(scroll%1)*T; // slow scroll in period units
+  const t2x=t=>p.x+t/win*p.w;
+  const times=[]; for(let m=-1;m<=7;m++){ const t=m*T-off; if(t>=-PLEN && t<=win) times.push(t); }
+  if(T<=0.008){
+    // actual waveform: sum of overlapping clicks
+    const n=Math.max(2,Math.floor(p.w)); const ys=new Float32Array(n); let mx=1e-9;
+    for(let i=0;i<n;i++){
+      const t=i/(n-1)*win; let s=0;
+      const m1=Math.floor((t+off)/T), m0=Math.floor((t+off-PLEN)/T);
+      for(let m=m0;m<=m1;m++) s+=g(t-(m*T-off));
+      ys[i]=s; if(Math.abs(s)>mx) mx=Math.abs(s);
+    }
+    ctx.strokeStyle='#ff6b5e'; ctx.lineWidth=1.6; ctx.beginPath();
+    for(let i=0;i<n;i++){ const x=p.x+i/(n-1)*p.w, y=mid-ys[i]/mx*amp; i?ctx.lineTo(x,y):ctx.moveTo(x,y); }
+    ctx.stroke(); ctx.lineWidth=1;
+  }
+  // click marks
+  ctx.strokeStyle=T<=0.008?'#5cc8ff55':'#5cc8ff'; ctx.lineWidth=T<=0.008?1:2;
+  for(const t of times){ const x=t2x(t); if(x<p.x||x>p.x+p.w) continue; ctx.beginPath(); ctx.moveTo(x,T<=0.008?top:mid-amp*0.8); ctx.lineTo(x,T<=0.008?bot:mid+amp*0.8); ctx.stroke(); }
+  ctx.lineWidth=1;
+  // period bracket between two visible clicks
+  const vis=times.filter(t=>t2x(t)>p.x+6&&t2x(t)<p.x+p.w-6);
+  if(vis.length>=2){
+    const x1=t2x(vis[0]), x2=t2x(vis[1]), yb=bot-2;
+    ctx.strokeStyle='#ffd24a'; ctx.beginPath(); ctx.moveTo(x1,yb); ctx.lineTo(x2,yb); ctx.moveTo(x1,yb-4); ctx.lineTo(x1,yb+4); ctx.moveTo(x2,yb-4); ctx.lineTo(x2,yb+4); ctx.stroke();
+    label('T = '+fmtT(T*1000)+' ms',(x1+x2)/2,yb-7,'#ffd24a',12,'center');
+  }
+  // flash
+  const now=performance.now();
+  if(f<=30){
+    let on=false;
+    if(soundOn) on=now-flashT<110; else { on=(flashPh%1)<0.12; }
+    ctx.fillStyle=on?'#ffd24a':'#33334a'; ctx.beginPath(); ctx.arc(p.x+p.w-10,p.y+34,7,0,6.283); ctx.fill();
+  }
+}
+
+// ---------- panel B: spectrum ----------
+function drawB(p){
+  label('Spectrum: one line at every multiple of the rate',p.x,p.y+12,'#9a98ab',12);
+  const Fmax=Math.max(600,Math.min(8000,30*f));
+  const top=p.y+20,bot=p.y+p.h-16,h=bot-top;
+  const nmax=Math.floor(Fmax/f);
+  let mx=0; const amps=[];
+  for(let n=1;n<=nmax;n++){ const a=2*f*Gmag(2*Math.PI*n*f); amps.push(a); }
+  for(let i=0;i<=240;i++){ const a=2*f*Gmag(2*Math.PI*(i/240*Fmax)); if(a>mx) mx=a; }
+  ctx.strokeStyle='#33334a'; ctx.beginPath(); ctx.moveTo(p.x,bot); ctx.lineTo(p.x+p.w,bot); ctx.stroke();
+  // envelope
+  ctx.strokeStyle='#ffd24a55'; ctx.beginPath();
+  for(let i=0;i<=120;i++){ const fr=i/120*Fmax; const a=2*f*Gmag(2*Math.PI*fr); const y=bot-Math.min(1,a/mx)*h*0.92; i?ctx.lineTo(p.x+i/120*p.w,y):ctx.moveTo(p.x+i/120*p.w,y); }
+  ctx.stroke();
+  const dense=(f/Fmax*p.w)<3;
+  for(let n=1;n<=nmax;n++){
+    const x=p.x+(n*f)/Fmax*p.w, a=amps[n-1]/mx;
+    ctx.strokeStyle=n===1?'#ff6b5e':'#ffd24a'; ctx.lineWidth=n===1?2.4:(dense?1:1.8);
+    ctx.beginPath(); ctx.moveTo(x,bot); ctx.lineTo(x,bot-a*h*0.92); ctx.stroke();
+    if(!dense && n<=4 && f/Fmax*p.w>46) label(n===1?'f':n+'f',x,bot-a*h*0.92-4,n===1?'#ff6b5e':'#9a98ab',11,'center');
+  }
+  ctx.lineWidth=1;
+  const fmt=v=>v>=1000?(v/1000).toFixed(v%1000?1:0)+' kHz':Math.round(v)+' Hz';
+  label('0',p.x,bot+12,'#9a98ab',11,'left'); label(fmt(Fmax/2),p.x+p.w/2,bot+12,'#9a98ab',11,'center'); label(fmt(Fmax),p.x+p.w,bot+12,'#9a98ab',11,'right');
+}
+
+// ---------- panel C: log ruler ----------
+const LMIN=Math.log10(1), LMAX=Math.log10(5000);
+function fx(p,v){ return p.x+(Math.log10(v)-LMIN)/(LMAX-LMIN)*p.w; }
+function drawC(p){
+  label('Where the rate sits',p.x,p.y+12,'#9a98ab',12);
+  const ry=p.y+24, rh=Math.min(34,p.h*0.22);
+  const zones=[[1,20,'#5cc8ff33','separate clicks'],[20,50,'#9a98ab33','blur'],[50,5000,'#ffd24a33','pitch']];
+  for(const [a,b,c,t] of zones){ ctx.fillStyle=c; ctx.fillRect(fx(p,a),ry,fx(p,b)-fx(p,a),rh); label(t,(fx(p,a)+fx(p,b))/2,ry+rh/2+4,'#ecebf2',11,'center'); }
+  // ticks
+  ctx.strokeStyle='#4a4a62'; ctx.fillStyle='#9a98ab';
+  for(const v of [1,10,100,1000]){ const x=fx(p,v); ctx.beginPath(); ctx.moveTo(x,ry+rh); ctx.lineTo(x,ry+rh+5); ctx.stroke(); label(String(v),x,ry+rh+17,'#9a98ab',11,'center'); }
+  for(const [v,n] of [[55,'A1'],[110,'A2'],[220,'A3'],[440,'A4'],[880,'A5'],[1760,'A6']]){ const x=fx(p,v); ctx.beginPath(); ctx.moveTo(x,ry); ctx.lineTo(x,ry-4); ctx.stroke(); label(n,x,ry-6,'#6f6d85',10,'center'); }
+  // piano range
+  const py=ry+rh+26; ctx.strokeStyle='#6f6d85'; ctx.beginPath(); ctx.moveTo(fx(p,27.5),py); ctx.lineTo(fx(p,4186),py); ctx.moveTo(fx(p,27.5),py-3); ctx.lineTo(fx(p,27.5),py+3); ctx.moveTo(fx(p,4186),py-3); ctx.lineTo(fx(p,4186),py+3); ctx.stroke();
+  label('88-key piano range, 27.5 to 4186 Hz',(fx(p,27.5)+fx(p,4186))/2,py+14,'#9a98ab',11,'center');
+  // marker
+  const x=fx(p,f);
+  ctx.strokeStyle='#ff6b5e'; ctx.lineWidth=2; ctx.beginPath(); ctx.moveTo(x,ry-2); ctx.lineTo(x,ry+rh+6); ctx.stroke(); ctx.lineWidth=1;
+  ctx.fillStyle='#ff6b5e'; ctx.beginPath(); ctx.moveTo(x,ry+rh+6); ctx.lineTo(x-6,ry+rh+16); ctx.lineTo(x+6,ry+rh+16); ctx.fill();
+  // readout (HTML, cannot clip)
+  let nt;
+  if(f>=27.5){ const n=noteOf(f); nt='nearest piano note: '+n.name+' ('+(n.cents>=0?'+':'')+n.cents+' cents)'; } else nt='below the lowest piano key (27.5 Hz)';
+  let ear; if(f<20) ear='heard as separate clicks, a fast tapping'; else if(f<50) ear='in between: not clean clicks, not yet a clean pitch'; else ear='heard as a pitch';
+  $('r1').textContent=fmtF(f)+' clicks per second = '+fmtF(f)+' Hz';
+  $('r2').textContent='one click every '+fmtT(1000/f)+' ms';
+  $('r3').textContent=nt; $('r4').textContent=ear;
+}
+
+function frame(now){
+  const dt=Math.min(0.05,(now-last)/1000); last=now;
+  scroll+=dt*Math.min(f,1.5); flashPh+=dt*f;
+  if(sweep){ const p=+$('f').value+dt*(POSMAX/25); if(p>=POSMAX){ sweep=false; $('bSweep').classList.remove('on'); setF(FMAX); } else setF(posToF(p)); }
+  ctx.clearRect(0,0,W,H);
+  const P=panels(); drawA(P.A); drawB(P.B); drawC(P.C);
+  requestAnimationFrame(frame);
+}
+
+// ---------- controls ----------
+$('f').addEventListener('input',e=>{ sweep=false; $('bSweep').classList.remove('on'); setF(posToF(+e.target.value),true); });
+$('vol').addEventListener('input',e=>{ $('vVal').textContent=e.target.value+'%'; if(gain&&soundOn) gain.gain.setTargetAtTime(vol(),ac.currentTime,0.03); });
+$('bSound').onclick=()=>{ soundOn? stopSound() : startSound().catch(err=>{ console.warn('audio',err); }); };
+$('bSweep').onclick=()=>{ sweep=!sweep; $('bSweep').classList.toggle('on',sweep); if(sweep){ setF(FMIN); } };
+$('bFS').onclick=()=>{ const el=document.documentElement; if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);} else {(el.requestFullscreen||el.webkitRequestFullscreen).call(el);} };
+const chips=$('chips');
+for(const v of [2,5,10,20,30,50,100,220,440,880]){ const b=document.createElement('button'); b.textContent=v; b.onclick=()=>{ sweep=false; $('bSweep').classList.remove('on'); setF(v); }; chips.appendChild(b); }
+// drag on the ruler
+let drag=false;
+function rulerSet(e){ const r=cv.getBoundingClientRect(), P=panels(); const x=e.clientX-r.left; const v=Math.pow(10,LMIN+(x-P.C.x)/P.C.w*(LMAX-LMIN)); sweep=false; $('bSweep').classList.remove('on'); setF(v); }
+cv.addEventListener('pointerdown',e=>{ const r=cv.getBoundingClientRect(), P=panels(); if(e.clientY-r.top>=P.C.y){ drag=true; cv.setPointerCapture(e.pointerId); rulerSet(e); } });
+cv.addEventListener('pointermove',e=>{ if(drag) rulerSet(e); });
+cv.addEventListener('pointerup',()=>{ drag=false; });
+
+const q=new URLSearchParams(location.search);
+resize();
+setF(q.get('f')?parseFloat(q.get('f')):2);
+if(q.get('sweep')==='1'){ sweep=true; $('bSweep').classList.add('on'); setF(FMIN); }
+requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
