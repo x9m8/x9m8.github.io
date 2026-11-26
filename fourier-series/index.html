@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Fourier Series Lab | x9m8</title>
+<meta name="description" content="Build square, sawtooth and triangle waves from sine waves. Watch the rotating circles, add harmonics one at a time, and hear the result.">
+<style>
+:root{--bg:#0b0b0f;--panel:#14141b;--line:#262633;--ink:#ecebf2;--mute:#9a98ab;--acc:#ffd24a;--red:#ff6b5e;--blue:#5cc8ff}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:14px/1.4 system-ui,Segoe UI,Roboto,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;min-height:0}
+header{display:flex;align-items:center;gap:8px;padding:8px 12px;background:var(--panel);border-bottom:1px solid var(--line);flex-wrap:wrap}
+header h1{font-size:15px;margin:0 8px 0 0;font-weight:600;letter-spacing:.02em;color:var(--acc)}
+header .sp{flex:1}
+button{background:#1d1d28;color:var(--ink);border:1px solid #33334a;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{border-color:var(--acc)}
+button.on{background:var(--acc);color:#241c00;border-color:var(--acc)}
+#stage{flex:1;position:relative;min-height:0}
+canvas{position:absolute;inset:0;width:100%;height:100%;display:block}
+#readout{position:absolute;left:10px;top:8px;font-size:13px;color:var(--ink);background:#0009;padding:6px 10px;border-radius:6px;pointer-events:none;line-height:1.5}
+#readout b{color:var(--acc);font-weight:600}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(170px,1fr));gap:6px 16px;padding:8px 12px;background:var(--panel);border-top:1px solid var(--line)}
+#ctl label{display:flex;flex-direction:column;font-size:12px;color:var(--mute)}
+#ctl label b{color:var(--ink);font-weight:500}
+input[type=range]{width:100%;accent-color:var(--acc)}
+.row{display:flex;gap:6px;align-items:center;flex-wrap:wrap}
+</style>
+</head>
+<body>
+<div id="app">
+<header>
+<h1>Fourier Series Lab</h1>
+<div class="row">
+<button id="wSquare" class="on">Square</button>
+<button id="wSaw">Sawtooth</button>
+<button id="wTri">Triangle</button>
+</div>
+<span class="sp"></span>
+<button id="bAuto">Auto-add</button>
+<button id="bSound">Sound</button>
+<button id="bPause">Pause</button>
+<button id="bFS">Full screen</button>
+</header>
+<div id="stage"><canvas id="cv"></canvas><div id="readout"></div></div>
+<div id="ctl">
+<label>Sine waves added: <b id="nVal">1</b><input id="n" type="range" min="1" max="60" value="1"></label>
+<label>Speed: <b id="sVal">1.0x</b><input id="spd" type="range" min="0.1" max="3" step="0.1" value="1"></label>
+<label>Pitch: <b id="fVal">220 Hz</b><input id="freq" type="range" min="80" max="440" step="1" value="220"></label>
+<label>Volume: <b id="vVal">30%</b><input id="vol" type="range" min="0" max="100" value="30"></label>
+</div>
+</div>
+<script>
+(function(){
+'use strict';
+const $=id=>document.getElementById(id);
+const cv=$('cv'), ctx=cv.getContext('2d');
+let W=0,H=0,dpr=1;
+let wave='square', N=1, t=0, paused=false, speed=1, auto=false, autoT=0;
+
+// sine coefficients b_k for f(x)=sum b_k sin(kx), all scaled so the ideal wave peaks at 1
+function coef(k){
+  if(wave==='square') return (k%2===1)? 4/(Math.PI*k) : 0;
+  if(wave==='saw')    return (2/(Math.PI*k))*(k%2===1?1:-1);
+  return (k%2===1)? (8/(Math.PI*Math.PI*k*k))*(((k-1)/2)%2===0?1:-1) : 0;
+}
+function ideal(x){
+  const p=((x%(2*Math.PI))+2*Math.PI)%(2*Math.PI); // 0..2pi
+  if(wave==='square') return p<Math.PI?1:-1;
+  if(wave==='saw'){ const q=p<Math.PI?p:p-2*Math.PI; return q/Math.PI; }
+  return Math.asin(Math.sin(x))/(Math.PI/2); // triangle, peak 1 at pi/2
+}
+function K(n){ return wave==='saw'? n : 2*n-1; } // highest harmonic number when n sine waves are added
+function partial(x,n){ let s=0; const m=K(n); for(let k=1;k<=m;k++){const b=coef(k); if(b) s+=b*Math.sin(k*x);} return s; }
+function terms(n){ const a=[]; const m=K(n); for(let k=1;k<=m;k++){const b=coef(k); if(b) a.push({k,b});} return a; }
+
+function resize(){
+  dpr=Math.min(window.devicePixelRatio||1,2);
+  const r=cv.getBoundingClientRect(); W=r.width; H=r.height;
+  cv.width=Math.round(W*dpr); cv.height=Math.round(H*dpr);
+  ctx.setTransform(dpr,0,0,dpr,0,0);
+}
+window.addEventListener('resize',resize);
+
+function draw(){
+  ctx.clearRect(0,0,W,H);
+  const portrait=W<H*0.95;
+  // panels
+  const ep = portrait? {x:0,y:0,w:W,h:H*0.38} : {x:0,y:0,w:W*0.36,h:H};
+  const tr = portrait? {x:0,y:H*0.38,w:W,h:H*0.62} : {x:W*0.36,y:0,w:W*0.64,h:H};
+  const unit=Math.min(ep.w*0.30, ep.h*0.30)*(wave==='square'||wave==='saw'?1:1.1);
+  const T=terms(N);
+  // epicycles: chain of circles, vector (r cos th, r sin th), th = k*t
+  let cx=ep.x+ep.w*0.5-(portrait?0:0), cy=ep.y+ep.h*0.5;
+  ctx.lineWidth=1;
+  let px=cx, py=cy;
+  const first=T.length?T[0]:null;
+  let x=cx, y=cy;
+  const maxCircles=T.length;
+  // draw from largest radius (k=1) outward
+  for(let i=0;i<maxCircles;i++){
+    const {k,b}=T[i];
+    const r=Math.abs(b)*unit;
+    const th=k*t+(b<0?Math.PI:0);
+    ctx.strokeStyle=i<3?'rgba(255,210,74,.55)':'rgba(255,255,255,.14)';
+    if(r>0.6){ ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.stroke(); }
+    const nx=x+r*Math.cos(th), ny=y-r*Math.sin(th);
+    ctx.strokeStyle=i<3?'#ffd24a':'rgba(255,255,255,.35)';
+    ctx.beginPath(); ctx.moveTo(x,y); ctx.lineTo(nx,ny); ctx.stroke();
+    x=nx; y=ny;
+  }
+  const tipY=y;
+  // trace panel geometry
+  const x0=tr.x+ (portrait?16:30), x1=tr.x+tr.w-14;
+  const mid=portrait? (tr.y+tr.h*0.5) : cy;
+  const amp=portrait? Math.min(tr.h*0.30,unit) : unit;
+  // axes
+  ctx.strokeStyle='#3a3a50'; ctx.lineWidth=1;
+  ctx.beginPath(); ctx.moveTo(x0,mid); ctx.lineTo(x1,mid); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x0,mid-amp*1.5); ctx.lineTo(x0,mid+amp*1.5); ctx.stroke();
+  ctx.setLineDash([4,5]); ctx.strokeStyle='#2a2a3c';
+  [1,-1].forEach(v=>{ctx.beginPath();ctx.moveTo(x0,mid-v*amp);ctx.lineTo(x1,mid-v*amp);ctx.stroke();});
+  ctx.setLineDash([]);
+  const span=x1-x0, per=4*Math.PI; // two periods across
+  // ideal wave (dim), scrolling: pixel s shows time t - s*per/span
+  ctx.strokeStyle='rgba(180,180,210,.35)'; ctx.lineWidth=2; ctx.beginPath();
+  let started=false, prev=null;
+  for(let s=0;s<=span;s+=1){
+    const xx=t-s*per/span; const v=ideal(xx);
+    if(prev!==null && Math.abs(v-prev)>1.2){ ctx.moveTo(x0+s,mid-v*amp); }
+    else if(!started){ ctx.moveTo(x0+s,mid-v*amp); started=true; }
+    else ctx.lineTo(x0+s,mid-v*amp);
+    prev=v;
+  }
+  ctx.stroke();
+  // partial sum (red)
+  ctx.strokeStyle=getComputedStyle(document.documentElement).getPropertyValue('--red'); ctx.lineWidth=3; ctx.beginPath();
+  for(let s=0;s<=span;s+=1){
+    const xx=t-s*per/span; const v=partial(xx,N);
+    if(s===0) ctx.moveTo(x0+s,mid-v*amp); else ctx.lineTo(x0+s,mid-v*amp);
+  }
+  ctx.stroke();
+  // connector from tip to trace start
+  const tipVal=partial(t,N);
+  const ty=mid-tipVal*amp;
+  ctx.strokeStyle='rgba(255,210,74,.6)'; ctx.setLineDash([3,4]); ctx.beginPath();
+  ctx.moveTo(x,y); ctx.lineTo(x0,ty); ctx.stroke(); ctx.setLineDash([]);
+  ctx.fillStyle='#ffd24a'; ctx.beginPath(); ctx.arc(x0,ty,4,0,Math.PI*2); ctx.fill();
+  // readout
+  $('readout').innerHTML=readout();
+}
+
+let peakCache={key:'',v:0};
+function peak(){
+  const key=wave+N; if(peakCache.key===key) return peakCache.v;
+  let m=0; for(let i=0;i<=4000;i++){ const v=Math.abs(partial(i/4000*Math.PI*2,N)); if(v>m) m=v; }
+  peakCache={key,v:m}; return m;
+}
+function readout(){
+  const names={square:'Square wave',saw:'Sawtooth wave',tri:'Triangle wave'};
+  const p=peak(); const over=(p-1)*100;
+  return names[wave]+' from <b>'+N+'</b> sine wave'+(N>1?'s':'')+(N>1?' (up to harmonic '+K(N)+')':'')+
+    '<br>Highest point: <b>'+p.toFixed(3)+'</b> (ideal 1.000)'+
+    (wave!=='tri'&&N>1?'<br>Overshoot above the flat top: <b>'+over.toFixed(1)+'%</b>':'');
+}
+
+let last=performance.now();
+function frame(now){
+  const dt=(now-last)/1000; last=now;
+  if(!paused) t+=dt*speed*1.2;
+  if(auto && !paused){ autoT+=dt; if(autoT>0.9){ autoT=0; if(N<40) setN(N+1); else auto=false, syncAuto(); } }
+  draw();
+  requestAnimationFrame(frame);
+}
+
+function setN(v){ N=Math.max(1,Math.min(60,v|0)); $('n').value=N; $('nVal').textContent=N; peakCache.key=''; updateAudio(); }
+function setWave(w){
+  wave=w;
+  $('wSquare').classList.toggle('on',w==='square');
+  $('wSaw').classList.toggle('on',w==='saw');
+  $('wTri').classList.toggle('on',w==='tri');
+  peakCache.key=''; updateAudio();
+}
+function syncAuto(){ $('bAuto').classList.toggle('on',auto); $('bAuto').textContent=auto?'Auto-adding…':'Auto-add'; }
+
+// audio: one oscillator with a periodic wave built from the same coefficients
+let ac=null,osc=null,gain=null,soundOn=false;
+function updateAudio(){
+  if(!ac||!osc) return;
+  const m=K(N); const real=new Float32Array(m+1), imag=new Float32Array(m+1);
+  for(let k=1;k<=m;k++) imag[k]=coef(k);
+  osc.setPeriodicWave(ac.createPeriodicWave(real,imag,{disableNormalization:false}));
+}
+function applyVol(){ if(gain) gain.gain.setTargetAtTime(soundOn? ($('vol').value/100)*0.5 : 0, ac.currentTime, 0.03); }
+function toggleSound(){
+  if(!ac){
+    const AC=window.AudioContext||window.webkitAudioContext; if(!AC) return;
+    ac=new AC(); gain=ac.createGain(); gain.gain.value=0; gain.connect(ac.destination);
+    osc=ac.createOscillator(); osc.frequency.value=+$('freq').value; osc.connect(gain); osc.start(); updateAudio();
+  }
+  if(ac.state==='suspended') ac.resume();
+  soundOn=!soundOn; $('bSound').classList.toggle('on',soundOn); $('bSound').textContent=soundOn?'Sound on':'Sound'; applyVol();
+}
+
+$('wSquare').onclick=()=>setWave('square');
+$('wSaw').onclick=()=>setWave('saw');
+$('wTri').onclick=()=>setWave('tri');
+$('n').oninput=e=>{ auto=false; syncAuto(); setN(+e.target.value); };
+$('spd').oninput=e=>{ speed=+e.target.value; $('sVal').textContent=speed.toFixed(1)+'x'; };
+$('freq').oninput=e=>{ $('fVal').textContent=e.target.value+' Hz'; if(osc) osc.frequency.setTargetAtTime(+e.target.value,ac.currentTime,0.02); };
+$('vol').oninput=e=>{ $('vVal').textContent=e.target.value+'%'; applyVol(); };
+$('bAuto').onclick=()=>{ auto=!auto; if(auto){ setN(1); autoT=0; } syncAuto(); };
+$('bSound').onclick=toggleSound;
+$('bPause').onclick=()=>{ paused=!paused; $('bPause').textContent=paused?'Play':'Pause'; };
+$('bFS').onclick=()=>{ const el=document.documentElement; if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document);} else {(el.requestFullscreen||el.webkitRequestFullscreen).call(el);} };
+
+// URL params: ?wave=square|saw|tri&n=1..60&auto=1
+const q=new URLSearchParams(location.search);
+if(['square','saw','tri'].includes(q.get('wave'))) setWave(q.get('wave'));
+if(q.get('n')) setN(+q.get('n'));
+if(q.get('auto')==='1'){ auto=true; setN(1); syncAuto(); }
+
+resize(); requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
