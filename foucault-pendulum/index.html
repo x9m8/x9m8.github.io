@@ -1,0 +1,113 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Foucault Pendulum by Latitude | x9m8 Apps</title>
+<style>
+:root{--bg:#0a0907;--panel:#14110c;--br:#c9a24d;--br2:#e6c879;--dim:#8a7650;--ink:#efe6d2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{max-width:1400px;margin:0 auto;padding:14px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:1px solid #2a2418;padding-bottom:8px}
+h1{margin:0;font-weight:normal;font-size:22px;letter-spacing:.06em;color:var(--br2)}
+h1 small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-top:3px}
+#read{font-size:13px;color:var(--dim);text-align:right;line-height:1.55}
+#read b{color:var(--br2);font-weight:normal}
+#stage{position:relative;flex:1;min-height:540px;margin-top:10px;border:1px solid #3a301c;border-radius:10px;background:radial-gradient(ellipse at 50% 35%,#1a160f,#080706 72%);box-shadow:inset 0 0 0 4px #15110a,inset 0 0 0 5px #5a4a28}
+canvas{display:block;width:100%;height:100%}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid #2a2418;border-radius:10px}
+label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--br)}
+select{width:100%;background:#0e0c09;color:var(--ink);border:1px solid #4a3d22;border-radius:6px;padding:6px;font-family:inherit}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+button{background:linear-gradient(#2a2215,#18140d);color:var(--br2);border:1px solid #6a5630;border-radius:6px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--br2)}button.on{background:linear-gradient(#5a4520,#3a2c14);color:#fff3d0}
+.val{color:var(--br2)}
+.note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+<h1>Foucault Pendulum<small>The floor turns under a swing that keeps its plane</small></h1>
+<div id="read">Latitude <b id="la"></b> · plane turns <b id="rt"></b><br>Full circle in <b id="fc"></b> · elapsed <b id="el"></b> · swing period <b id="sp"></b></div>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ctl">
+<div><label>Place</label><select id="pl"></select></div>
+<div><label>Latitude: <span id="lv" class="val"></span></label><input id="lat" type="range" min="-90" max="90" step="0.5"></div>
+<div><label>Wire length: <span id="Lv" class="val"></span></label><input id="L" type="range" min="2" max="70" step="1"></div>
+<div><label>Time speed: <span id="tv" class="val"></span></label><input id="ts" type="range" min="1" max="6" step="1"></div>
+<div class="row" style="grid-column:1/-1"><button id="pp">Pause</button><button id="rs">New sand</button><button id="pg" class="on">Pegs</button><button id="fs">Full screen</button></div>
+</div>
+<p class="note">Top view of the sand floor. The pendulum is released from rest at the edge of the ring, so its trace is a rosette of narrow petals. The plane of swing turns at 15.04° per hour times the sine of the latitude: clockwise in the north, counterclockwise in the south, not at all on the equator. 15.04° per hour is one turn per sidereal day of 23 h 56 min 4 s. Time is compressed so hours pass in seconds, and the swing is slowed to about one per second so it stays visible, which also widens the petals; the readout gives the true swing period for the wire length. The model leaves out damping, the electromagnetic drive used in museums and the Airy precession caused by imperfect supports.</p>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)},cv=$('c'),cx=cv.getContext('2d'),DPR=1;
+var PL=[["Panthéon, Paris",48.846],["North Pole",90],["Port Jefferson, NY",40.946],["United Nations, New York",40.749],["Franklin Institute, Philadelphia",39.958],["Washington, DC",38.891],["Griffith Observatory, Los Angeles",34.118],["Equator",0],["Sydney",-33.868],["South Pole",-90]];
+var q=new URLSearchParams(location.search);
+var lat=q.has('lat')?+q.get('lat'):48.846,L=+q.get('L')||67,TS=+q.get('s')||3,run=true,pegs=true,t=0,last=0,trail=[],fallen=[];
+var SPEEDS=[0,60,300,1200,3600,7200,14400];// seconds of real time per second
+var OM=360/86164.1;// degrees per second (sidereal)
+PL.forEach(function(p,i){var o=document.createElement('option');o.value=i;o.textContent=p[0]+' ('+Math.abs(p[1]).toFixed(1)+'°'+(p[1]>=0?'N':'S')+')';$('pl').appendChild(o)});
+function sel(){var k=-1;PL.forEach(function(p,i){if(Math.abs(p[1]-lat)<.01)k=i});$('pl').value=k<0?'':k}
+function fmtH(h){if(!isFinite(h))return 'never';if(h<48)return h.toFixed(1)+' h';return (h/24).toFixed(1)+' days'}
+function sync(){$('lat').value=lat;$('L').value=L;$('ts').value=TS;var s=Math.sin(lat*Math.PI/180);
+ $('lv').textContent=Math.abs(lat).toFixed(1)+'° '+(lat>=0?'N':'S');$('la').textContent=$('lv').textContent;$('Lv').textContent=L+' m';
+ var r=15.041*s;$('rt').textContent=Math.abs(r).toFixed(2)+'°/h'+(Math.abs(r)<.005?'':r>0?' clockwise':' counterclockwise');$('fc').textContent=fmtH(23.9345/Math.abs(s));
+ $('sp').textContent=(2*Math.PI*Math.sqrt(L/9.81)).toFixed(1)+' s';$('tv').textContent={1:'1 min/s',2:'5 min/s',3:'20 min/s',4:'1 h/s',5:'2 h/s',6:'4 h/s'}[TS];sel();
+ history.replaceState(null,'','?lat='+lat+'&L='+L+'&s='+TS)}
+var sand=document.createElement('canvas'),sx=sand.getContext('2d'),prev=null,GEO={cx:0,cy:0,R:1};
+function reset(){t=0;trail=[];fallen=[];prev=null;sx.clearRect(0,0,sand.width,sand.height)}
+$('pl').onchange=function(){if(this.value!==''){lat=PL[+this.value][1];reset();sync()}};
+$('lat').oninput=function(){lat=+this.value;reset();sync()};$('L').oninput=function(){L=+this.value;reset();sync()};$('ts').oninput=function(){TS=+this.value;sync()};
+$('pp').onclick=function(){run=!run;this.textContent=run?'Pause':'Swing';this.className=run?'':'on'};$('rs').onclick=reset;
+$('pg').onclick=function(){pegs=!pegs;this.className=pegs?'on':'';fallen=[]};
+$('fs').onclick=function(){var e=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else if(e.requestFullscreen){e.requestFullscreen().catch(function(){window.open(location.href,'_blank')})}else if(e.webkitRequestFullscreen){e.webkitRequestFullscreen()}else window.open(location.href,'_blank')}catch(x){window.open(location.href,'_blank')}};
+function size(){var r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);cv.width=r.width*DPR;cv.height=r.height*DPR;sand.width=cv.width;sand.height=cv.height;trail=[];prev=null}
+window.addEventListener('resize',size);document.addEventListener('fullscreenchange',function(){setTimeout(size,60)});
+// position in floor frame (unit amplitude). Visual swing period stretched so petals stay legible.
+function pos(tt){var s=Math.sin(lat*Math.PI/180),th=OM*s*tt*Math.PI/180;var Tv=SPEEDS[TS]*1.1;var w=2*Math.PI/Tv;var Oz=OM*s*Math.PI/180;var a=Math.cos(w*tt),b=(Oz/w)*Math.sin(w*tt);return [a*Math.cos(th)-b*Math.sin(th),a*Math.sin(th)+b*Math.cos(th)]}
+var NP=48;
+function draw(){var W=cv.width,H=cv.height;cx.clearRect(0,0,W,H);
+ var cxm=W*.42,cym=H*.5,R=Math.min(W*.34,H*.42);GEO={cx:cxm,cy:cym,R:R};
+ // floor
+ var g=cx.createRadialGradient(cxm,cym,R*.1,cxm,cym,R*1.15);g.addColorStop(0,'#cdb98e');g.addColorStop(1,'#8d7a52');cx.beginPath();cx.arc(cxm,cym,R*1.12,0,7);cx.fillStyle=g;cx.fill();
+ cx.beginPath();cx.arc(cxm,cym,R*1.12,0,7);cx.lineWidth=10*DPR;cx.strokeStyle='#5a4320';cx.stroke();
+ // hour ring
+ for(var h=0;h<24;h++){var a=h/24*2*Math.PI-Math.PI/2;cx.beginPath();cx.moveTo(cxm+Math.cos(a)*R*1.02,cym+Math.sin(a)*R*1.02);cx.lineTo(cxm+Math.cos(a)*R*(h%6?1.06:1.09),cym+Math.sin(a)*R*(h%6?1.06:1.09));cx.strokeStyle='#3a2c12';cx.lineWidth=(h%6?1:2)*DPR;cx.stroke()}
+ // pegs
+ var bp=pos(t);
+ if(pegs){for(var i=0;i<NP;i++){var a2=i/NP*2*Math.PI;var px=Math.cos(a2)*1.02,py=Math.sin(a2)*1.02;
+  var X=cxm+px*R*.94,Y=cym+py*R*.94;if(fallen[i]){cx.save();cx.translate(X,Y);cx.rotate(a2);cx.fillStyle='#6b3d1c';cx.fillRect(0,-1.5*DPR,9*DPR,3*DPR);cx.restore()}else{cx.beginPath();cx.arc(X,Y,3.2*DPR,0,7);cx.fillStyle='#e8d6a8';cx.fill();cx.strokeStyle='#5a4320';cx.lineWidth=1*DPR;cx.stroke()}}}
+ // sand trace
+ cx.drawImage(sand,0,0);
+ // initial plane line
+ cx.setLineDash([6*DPR,6*DPR]);cx.beginPath();cx.moveTo(cxm-R*.94,cym);cx.lineTo(cxm+R*.94,cym);cx.strokeStyle='rgba(90,67,32,.5)';cx.stroke();cx.setLineDash([]);
+ // current plane
+ var s=Math.sin(lat*Math.PI/180),th=OM*s*t*Math.PI/180;cx.beginPath();cx.moveTo(cxm-Math.cos(th)*R*.94,cym-Math.sin(th)*R*.94);cx.lineTo(cxm+Math.cos(th)*R*.94,cym+Math.sin(th)*R*.94);cx.strokeStyle='rgba(122,31,18,.75)';cx.lineWidth=1.5*DPR;cx.stroke();
+ // bob shadow and bob
+ var BX=cxm+bp[0]*R*.94,BY=cym+bp[1]*R*.94;cx.beginPath();cx.arc(BX+6*DPR,BY+8*DPR,R*.06,0,7);cx.fillStyle='rgba(0,0,0,.28)';cx.fill();
+ var gb=cx.createRadialGradient(BX-R*.02,BY-R*.025,1,BX,BY,R*.055);gb.addColorStop(0,'#fff1c6');gb.addColorStop(.4,'#c9a24d');gb.addColorStop(1,'#4a3618');cx.beginPath();cx.arc(BX,BY,R*.055,0,7);cx.fillStyle=gb;cx.fill();
+ cx.beginPath();cx.arc(cxm,cym,3*DPR,0,7);cx.fillStyle='#3a2c12';cx.fill();
+ // globe inset
+ var gx=W*.86,gy=H*.27,gr=Math.min(W*.1,H*.18);cx.beginPath();cx.arc(gx,gy,gr,0,7);var gg=cx.createRadialGradient(gx-gr*.3,gy-gr*.3,gr*.1,gx,gy,gr);gg.addColorStop(0,'#3d6d78');gg.addColorStop(1,'#0e2328');cx.fillStyle=gg;cx.fill();cx.strokeStyle='#c9a24d';cx.lineWidth=1.5*DPR;cx.stroke();
+ cx.beginPath();cx.moveTo(gx-gr,gy);cx.lineTo(gx+gr,gy);cx.strokeStyle='rgba(230,200,121,.5)';cx.lineWidth=1*DPR;cx.stroke();
+ var yl=gy-Math.sin(lat*Math.PI/180)*gr,xl=Math.cos(lat*Math.PI/180)*gr;cx.beginPath();cx.ellipse(gx,yl,Math.max(1,xl),Math.max(1,xl*.18),0,0,7);cx.strokeStyle='#e6c879';cx.stroke();
+ cx.beginPath();cx.arc(gx,yl+xl*.18,4*DPR,0,7);cx.fillStyle='#ffcf4a';cx.fill();
+ cx.fillStyle='#cdb27a';cx.font=(11*DPR)+'px Georgia';cx.textAlign='center';cx.fillText('Your latitude',gx,gy+gr+16*DPR);
+ // rate dial
+ var dx=W*.86,dy=H*.7,dr=gr*.85;cx.beginPath();cx.arc(dx,dy,dr,0,7);cx.fillStyle='#16120b';cx.fill();cx.strokeStyle='#6a5630';cx.stroke();
+ for(var hh=0;hh<24;hh++){var aa=hh/24*2*Math.PI-Math.PI/2;cx.beginPath();cx.moveTo(dx+Math.cos(aa)*dr*.82,dy+Math.sin(aa)*dr*.82);cx.lineTo(dx+Math.cos(aa)*dr*.95,dy+Math.sin(aa)*dr*.95);cx.strokeStyle='#8a7650';cx.stroke()}
+ var hrs=t/3600,ah=(hrs%24)/24*2*Math.PI-Math.PI/2;cx.beginPath();cx.moveTo(dx,dy);cx.lineTo(dx+Math.cos(ah)*dr*.8,dy+Math.sin(ah)*dr*.8);cx.strokeStyle='#e6c879';cx.lineWidth=2*DPR;cx.stroke();
+ var ap=th-Math.PI/2;cx.beginPath();cx.moveTo(dx,dy);cx.lineTo(dx+Math.cos(ap)*dr*.6,dy+Math.sin(ap)*dr*.6);cx.strokeStyle='#c0503a';cx.lineWidth=3*DPR;cx.stroke();
+ cx.fillStyle='#cdb27a';cx.fillText('gold: clock hours · red: swing plane',dx,dy+dr+16*DPR);
+ var d=Math.floor(hrs/24);$('el').textContent=(d?d+' d ':'')+(hrs%24).toFixed(1)+' h';
+}
+function hit(p){if(!pegs)return;for(var i=0;i<NP;i++){if(fallen[i])continue;var a2=i/NP*2*Math.PI;if(Math.hypot(p[0]-Math.cos(a2)*1.02,p[1]-Math.sin(a2)*1.02)<.05)fallen[i]=true}}
+function loop(ts){var dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;if(run&&GEO.R>1){var steps=40,h=dt*SPEEDS[TS]/steps;sx.strokeStyle='rgba(70,48,20,.42)';sx.lineWidth=1*DPR;sx.beginPath();for(var i=0;i<steps;i++){t+=h;var p=pos(t);hit(p);var X=GEO.cx+p[0]*GEO.R*.94,Y=GEO.cy+p[1]*GEO.R*.94;if(prev){sx.moveTo(prev[0],prev[1]);sx.lineTo(X,Y)}prev=[X,Y]}sx.stroke()}draw();requestAnimationFrame(loop)}
+size();sync();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
