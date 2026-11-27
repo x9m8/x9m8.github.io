@@ -1,0 +1,237 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Tie Knot Picker – x9m8</title>
+<style>
+  :root{--bg:#f4f1ea;--card:#fffefb;--ink:#1d2433;--muted:#5d6577;--line:#d8d3c6;--accent:#7a1f2b;--ok:#2f6b3a;--bad:#a3342a;--ok-bg:#e6f1e4;--bad-bg:#f7dfdb}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:18px 16px 28px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:1.5rem;margin:0}.sub{color:var(--muted);margin:2px 0 0;font-size:.95rem}
+  button,select{font:inherit;color:inherit}
+  .btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)} .btn:disabled{opacity:.4;cursor:default}
+  .btn:focus-visible,select:focus-visible{outline:3px solid #c98a8f;outline-offset:2px}
+  .grid{display:grid;grid-template-columns:minmax(0,4.4fr) minmax(0,7.6fr);gap:16px}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:1.05rem;margin:0 0 10px}
+  label{display:block;font-size:.92rem;margin:12px 0 4px;color:var(--muted)}
+  select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .big{font-size:2rem;font-weight:bold;color:var(--accent);line-height:1.15}
+  ul.why{margin:8px 0 0;padding-left:18px;font-size:.92rem} ul.why li{margin:4px 0}
+  .opt{display:flex;justify-content:space-between;gap:8px;padding:7px 0;border-top:1px solid var(--line);font-size:.92rem}
+  .tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .tag.ok{background:var(--ok-bg);color:var(--ok);border-color:#b9d6b4}.tag.bad{background:var(--bad-bg);color:var(--bad);border-color:#e3b3ac}
+  .tabs{display:flex;gap:6px;flex-wrap:wrap;margin-bottom:8px}
+  .tabs .btn[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .stepbar{display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:8px}
+  .stepbar .grow{flex:1;min-width:140px;font-size:.95rem}
+  svg{width:100%;height:auto;display:block}
+  .note{font-size:.82rem;color:var(--muted);margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  :fullscreen .wrap{max-width:1320px}:fullscreen,:fullscreen body{background:var(--bg);overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Tie Knot Picker</h1>
+    <p class="sub">Pick the collar, tie and occasion. Get the knot that suits them, then follow it step by step in the drawing.</p></div>
+    <button class="btn" id="fs" type="button" aria-pressed="false">⛶ Full screen</button>
+  </header>
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Your shirt and tie</h2>
+        <label for="collar">Collar</label>
+        <select id="collar"><option value="button">Button-down</option><option value="point" selected>Point (narrow spread)</option><option value="medium">Medium spread</option><option value="wide">Wide spread or cutaway</option></select>
+        <label for="width">Tie width</label>
+        <select id="width"><option value="slim">Slim (narrower than standard)</option><option value="std" selected>Standard (about 3–3.75 in)</option><option value="wide">Wide (wider than standard)</option></select>
+        <label for="fabric">Tie fabric</label>
+        <select id="fabric"><option value="fine" selected>Silk or fine woven</option><option value="thick">Thick or knitted</option></select>
+        <label for="len">Tie length for your height</label>
+        <select id="len"><option value="short">A little short</option><option value="ok" selected>About right</option><option value="long">A little long</option></select>
+        <label for="occ">Occasion</label>
+        <select id="occ"><option value="day" selected>Everyday or office</option><option value="semi">Semi-formal</option><option value="formal">Wedding or formal evening</option></select>
+      </div>
+      <div class="card" id="result"></div>
+    </div>
+    <div>
+      <div class="card">
+        <h2>Finished knot</h2>
+        <svg id="knotart" viewBox="0 0 720 420" role="img" aria-label="Chosen tie knot drawn at the shirt collar"></svg>
+      </div>
+      <div class="card">
+        <h2>Step by step</h2>
+        <div class="tabs" id="tabs"></div>
+        <svg id="stepart" viewBox="0 0 720 360" role="img" aria-label="Diagram of the current tying step"></svg>
+        <div class="stepbar">
+          <button class="btn" id="prev" type="button">◀ Back</button>
+          <button class="btn" id="next" type="button">Next ▶</button>
+          <div class="grow" id="steptext" aria-live="polite"></div>
+        </div>
+        <div class="note">Rules from Mr Porter, Art of Manliness, T3 and Paul Fredrick; steps paraphrased from Paul Fredrick. The drawing is a schematic, not a photograph. Check each step against the brand's own guide.</div>
+      </div>
+    </div>
+  </div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var KN={fih:{n:"Four-in-hand",size:"small"},hw:{n:"Half Windsor",size:"medium"},fw:{n:"Full Windsor",size:"large"}};
+var STEPS={
+ fih:[
+  ["Drape the tie around the neck with the wide end about 12 inches below the narrow end.","drape",0],
+  ["Cross the wide end over the narrow end.","crossL",1],
+  ["Continue wrapping around the back.","behindR",1],
+  ["Pass the wide end across the front of the narrow end once more.","crossL",2],
+  ["Bring the wide end up through the neck loop.","up",2],
+  ["Hold the front of the knot loosely with an index finger and pass the wide end down through the front loop.","down",2],
+  ["Remove the finger, tighten carefully, and slide the knot up snug to the collar.","done",2]],
+ hw:[
+  ["Drape the tie around the neck with the wide end about 12 inches below the narrow end.","drape",0],
+  ["Cross the wide end over the narrow end.","crossL",1],
+  ["Continue around the back.","behindR",1],
+  ["Bring the wide end up and turn it down through the neck loop.","up",1],
+  ["Pass the wide end around the front, in the opposite direction from the first cross.","crossR",2],
+  ["Hold the front loosely and pass the wide end up through the neck loop behind the knot.","up",2],
+  ["Bring it down through the loop at the front of the knot.","down",2],
+  ["Tighten carefully and draw the knot up to the collar.","done",2]],
+ fw:[
+  ["Start with the wide end on the right and the narrow end on the left.","drape",0],
+  ["Cross the wide end over the narrow end to the left.","crossL",1],
+  ["Bring the wide end up into the neck loop from underneath.","up",1],
+  ["Pull it down and around to the left.","crossL",1],
+  ["Go behind the narrow end and up to the right.","behindR",2],
+  ["Point the wide end up toward the face.","up",2],
+  ["Pull it through the neck loop again.","up",2],
+  ["Wrap the wide end around the front of the triangle formed, keeping fingers loosely on the front.","crossR",3],
+  ["Bring the wide end up through the loop behind the triangle.","up",3],
+  ["Pull it down through the loop just made in front.","down",3],
+  ["Pull down to complete the knot, tighten, and draw it snug to the collar.","done",3]]
+};
+var cur="fih", stepI=0;
+
+function pick(){
+  var c=$("collar").value,w=$("width").value,f=$("fabric").value,l=$("len").value,o=$("occ").value;
+  var s={fih:0,hw:0,fw:0},why={fih:[],hw:[],fw:[]},block={};
+  if(c==="button"){s.fih+=3;s.hw+=1;why.fih.push("Button-down collars suit a four-in-hand.");}
+  if(c==="point"){s.fih+=2;s.hw+=2;why.fih.push("Point collars suit a four-in-hand or half Windsor.");why.hw.push("Point collars suit a half Windsor.");}
+  if(c==="medium"){s.hw+=3;s.fih+=1;why.hw.push("A medium spread collar suits a half Windsor.");}
+  if(c==="wide"){s.fw+=3;s.hw+=2;why.fw.push("Wide spread and cutaway collars take the larger Windsor knot.");why.hw.push("A half Windsor still fills a wide collar.");}
+  if(w==="slim"){block.fw="Slim ties look best with a four-in-hand or half Windsor.";s.fih+=1;s.hw+=1;}
+  if(w==="wide"){s.hw+=1;s.fw+=1;why.hw.push("A wider tie needs a bigger knot to balance it.");why.fw.push("A wider tie needs a bigger knot to balance it.");}
+  if(f==="thick"){block.fw="Thick or knitted ties cannot usually be tied as a full Windsor.";s.fih+=1;}
+  if(l==="short"){s.fih+=2;why.fih.push("A short tie needs the knot that uses the least fabric.");}
+  if(l==="long"){s.hw+=1;s.fw+=1;why.hw.push("A longer tie handles a bigger knot.");why.fw.push("A full Windsor uses more fabric, so it suits a long tie.");}
+  if(o==="day"){s.fih+=1;why.fih.push("The four-in-hand is the everyday and office knot.");}
+  if(o==="semi"){s.hw+=1;why.hw.push("A half Windsor sits between casual and formal.");}
+  if(o==="formal"){s.fw+=1;s.hw+=1;why.hw.push("A half Windsor can look less ostentatious than a full Windsor at a wedding.");why.fw.push("A full Windsor is the dressy choice for weddings and formal evenings.");}
+  var keys=["fih","hw","fw"].filter(function(k){return !block[k];}).sort(function(a,b){return s[b]-s[a];});
+  return {keys:keys,why:why,block:block,s:s};
+}
+function drawKnot(k){
+  var tie="#7a1f2b",tieD="#531420",tieL="#a13a47";
+  var sh='<defs><linearGradient id="tg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="'+tieD+'"/><stop offset=".5" stop-color="'+tieL+'"/><stop offset="1" stop-color="'+tieD+'"/></linearGradient>'
+   +'<linearGradient id="kg" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="'+tieL+'"/><stop offset="1" stop-color="'+tieD+'"/></linearGradient>'
+   +'<pattern id="rep" width="14" height="14" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="14" stroke="#fff" stroke-opacity=".12" stroke-width="3"/></pattern></defs>';
+  var s=sh+'<rect width="720" height="420" rx="12" fill="#ece7da"/>';
+  s+='<path d="M200 420 L226 190 Q360 150 494 190 L520 420Z" fill="#fbfaf6" stroke="#cfc8b6"/>';
+  s+='<path d="M360 190 L360 420" stroke="#e4dfd2"/>'+[270,340,400].map(function(y){return '<circle cx="360" cy="'+y+'" r="3.5" fill="#cfc8b6"/>';}).join('');
+  var K={fih:{w:34,h:62,tw:0.06},hw:{w:44,h:62,tw:0},fw:{w:58,h:64,tw:0}}[k];
+  // collar wings
+  var spread={fih:50,hw:68,fw:92}[k];
+  s+='<path d="M226 190 Q240 120 292 78 L'+(360-spread/2)+' 150 L330 196Z" fill="#fff" stroke="#cfc8b6" stroke-width="1.2"/>';
+  s+='<path d="M494 190 Q480 120 428 78 L'+(360+spread/2)+' 150 L390 196Z" fill="#fff" stroke="#cfc8b6" stroke-width="1.2"/>';
+  // blade
+  s+='<path d="M'+(360-26)+' '+(190+K.h)+' L'+(360+26)+' '+(190+K.h)+' L'+(360+48)+' 392 L360 420 L'+(360-48)+' 392Z" fill="url(#tg)" stroke="'+tieD+'"/>';
+  s+='<path d="M'+(360-26)+' '+(190+K.h)+' L'+(360+26)+' '+(190+K.h)+' L'+(360+48)+' 392 L360 420 L'+(360-48)+' 392Z" fill="url(#rep)"/>';
+  // knot body
+  var w=K.w,top=118,bot=190+K.h-6;
+  var body;
+  if(k==="fw") body='M'+(360-w)+' '+(top+14)+' Q360 '+(top-10)+' '+(360+w)+' '+(top+14)+' L'+(360+w-6)+' '+(bot-24)+' Q360 '+(bot+4)+' '+(360-w+6)+' '+(bot-24)+'Z';
+  else if(k==="hw") body='M'+(360-w)+' '+(top+12)+' Q360 '+(top-8)+' '+(360+w)+' '+(top+12)+' L'+(360+w-8)+' '+(bot-22)+' Q360 '+(bot+4)+' '+(360-w+8)+' '+(bot-22)+'Z';
+  else body='M'+(360-w)+' '+(top+16)+' Q'+(360-4)+' '+(top-4)+' '+(360+w-6)+' '+(top+14)+' L'+(360+w-12)+' '+(bot-20)+' Q360 '+(bot+4)+' '+(360-w+10)+' '+(bot-22)+'Z';
+  s+='<path d="'+body+'" fill="url(#kg)" stroke="'+tieD+'" stroke-width="1.5"/>';
+  s+='<path d="'+body+'" fill="url(#rep)"/>';
+  if(k==="fw"){s+='<path d="M'+(360-w+8)+' '+(top+34)+' Q360 '+(top+14)+' '+(360+w-8)+' '+(top+34)+'" fill="none" stroke="'+tieD+'" stroke-width="2" opacity=".6"/>';}
+  if(k==="hw"){s+='<path d="M'+(360-w+10)+' '+(top+36)+' Q360 '+(top+18)+' '+(360+w-10)+' '+(top+36)+'" fill="none" stroke="'+tieD+'" stroke-width="2" opacity=".6"/>';}
+  // dimple
+  s+='<path d="M352 '+(bot-6)+' Q360 '+(bot+16)+' 368 '+(bot-6)+'" fill="none" stroke="#33101a" stroke-width="3" stroke-linecap="round"/>';
+  s+='<path d="M'+(360-w+8)+' '+(top+8)+' Q360 '+(top-4)+' '+(360+w-8)+' '+(top+8)+'" fill="none" stroke="#d98a95" stroke-width="1.6" opacity=".7"/>';
+  // labels
+  s+='<text x="560" y="'+(top+10)+'" font-size="15" fill="#1d2433" font-family="Georgia,serif">'+KN[k].n+' knot</text>';
+  s+='<line x1="'+(360+w+6)+'" y1="'+(top+40)+'" x2="548" y2="'+(top+6)+'" stroke="#5d6577"/>';
+  s+='<text x="560" y="'+(bot-4)+'" font-size="13" fill="#5d6577" font-family="Georgia,serif">dimple</text>';
+  s+='<line x1="372" y1="'+(bot+8)+'" x2="548" y2="'+(bot-8)+'" stroke="#5d6577"/>';
+  $("knotart").innerHTML=s;
+}
+function drawStep(k,i){
+  var st=STEPS[k][i],pos=st[1],wr=st[2];
+  var s='<rect width="720" height="360" rx="12" fill="#ece7da"/>';
+  // neck loop and collar
+  s+='<ellipse cx="360" cy="70" rx="150" ry="42" fill="none" stroke="#fbfaf6" stroke-width="22"/><text x="360" y="22" font-size="12" fill="#5d6577" text-anchor="middle" font-family="Georgia,serif">neck loop (collar)</text><ellipse cx="360" cy="70" rx="150" ry="42" fill="none" stroke="#cfc8b6" stroke-width="1"/>';
+  s+='<path d="M210 70 Q360 150 510 70" fill="none" stroke="#7a1f2b" stroke-width="20" stroke-linecap="round" opacity=".92"/>';
+  // narrow blade (fixed)
+  s+='<path d="M338 118 L382 118 L392 330 L360 346 L328 330Z" fill="#a13a47" stroke="#531420"/>';
+  s+='<rect x="24" y="300" width="16" height="10" fill="#a13a47" stroke="#531420"/><text x="46" y="309" font-size="12" fill="#5d6577" font-family="Georgia,serif">narrow end stays put</text><rect x="24" y="320" width="16" height="10" fill="#d0606f" stroke="#fff"/><text x="46" y="329" font-size="12" fill="#5d6577" font-family="Georgia,serif">wide end moves</text>';
+  // wraps around narrow
+  for(var j=0;j<wr;j++){s+='<path d="M330 '+(132+j*22)+' Q360 '+(148+j*22)+' 392 '+(132+j*22)+' L392 '+(150+j*22)+' Q360 '+(166+j*22)+' 330 '+(150+j*22)+'Z" fill="#7a1f2b" stroke="#531420"/>';}
+  var y0=132+wr*22+10;
+  var P={
+    drape:'M392 '+y0+' Q470 200 470 300 L430 320 Q420 240 380 '+y0,
+    crossL:'M392 '+y0+' Q360 '+(y0+30)+' 280 '+(y0+90)+' L250 '+(y0+120),
+    behindR:'M330 '+y0+' Q420 '+(y0+30)+' 470 '+(y0+110),
+    crossR:'M330 '+y0+' Q360 '+(y0+40)+' 470 '+(y0+90)+' L490 '+(y0+120),
+    up:'M392 '+(y0+10)+' Q440 '+(y0+10)+' 440 90 Q440 40 400 40',
+    down:'M360 '+(y0+4)+' L360 '+(y0+90),
+    done:''
+  }[pos];
+  var dash=(pos==="behindR"||pos==="up")?' stroke-dasharray="7 5"':'';
+  if(P) s+='<path d="'+P+'" fill="none" stroke="#d0606f" stroke-width="26" stroke-linecap="round" stroke-linejoin="round" opacity=".92"'+dash+'/><path d="'+P+'" fill="none" stroke="#7a1f2b" stroke-width="2" stroke-linecap="round" opacity=".5"'+dash+'/>';
+  if(pos==="done") s+='<text x="360" y="206" font-size="22" fill="#2f6b3a" text-anchor="middle" font-family="Georgia,serif">Tighten and slide up to the collar</text>';
+  var tail={drape:["wide end, 12 in lower",480,310],crossL:["over the front",236,y0+130],behindR:["behind (dashed)",492,y0+124],crossR:["over the front",500,y0+134],up:["up through the neck loop",452,110],down:["down through the front loop",380,y0+110]}[pos];
+  if(tail) s+='<text x="'+tail[1]+'" y="'+tail[2]+'" font-size="13" fill="#1d2433" font-family="Georgia,serif">'+tail[0]+'</text>';
+  s+='<text x="24" y="40" font-size="15" fill="#5d6577" font-family="Georgia,serif">Step '+(i+1)+' of '+STEPS[k].length+'</text>';
+  $("stepart").innerHTML=s;
+  $("steptext").textContent=(i+1)+". "+st[0];
+  $("prev").disabled=i===0;$("next").disabled=i===STEPS[k].length-1;
+}
+function tabs(){
+  var h="";["fih","hw","fw"].forEach(function(k){h+='<button class="btn" type="button" data-k="'+k+'" aria-pressed="'+(k===cur)+'">'+KN[k].n+'</button>';});
+  $("tabs").innerHTML=h;
+  [].forEach.call($("tabs").querySelectorAll("button"),function(b){b.onclick=function(){cur=b.getAttribute("data-k");stepI=0;tabs();drawStep(cur,stepI);};});
+}
+function render(){
+  var r=pick(),best=r.keys[0];
+  var h='<h2>Recommended knot</h2><div class="big">'+KN[best].n+'</div>';
+  h+='<ul class="why">'+(r.why[best].length?r.why[best].map(function(x){return "<li>"+x+"</li>";}).join(""):"<li>It fits the shirt, tie and occasion chosen.</li>")+'</ul>';
+  h+='<div style="margin-top:10px">';
+  ["fih","hw","fw"].forEach(function(k){if(k===best)return;
+    var b=r.block[k];h+='<div class="opt"><span>'+KN[k].n+'</span><span class="tag '+(b?"bad":"ok")+'">'+(b?"not advised":"works")+'</span></div>'+(b?'<div style="font-size:.85rem;color:#5d6577;margin:-2px 0 6px">'+b+'</div>':'');});
+  h+='</div>';
+  $("result").innerHTML=h;
+  drawKnot(best);
+  cur=best;stepI=0;tabs();drawStep(cur,stepI);
+  try{var q=new URLSearchParams({collar:$("collar").value,width:$("width").value,fabric:$("fabric").value,len:$("len").value,occ:$("occ").value});history.replaceState(null,"","?"+q.toString());}catch(e){}
+}
+["collar","width","fabric","len","occ"].forEach(function(id){$(id).addEventListener("change",render);});
+$("prev").onclick=function(){if(stepI>0){stepI--;drawStep(cur,stepI);}};
+$("next").onclick=function(){if(stepI<STEPS[cur].length-1){stepI++;drawStep(cur,stepI);}};
+try{var p=new URLSearchParams(location.search);["collar","width","fabric","len","occ"].forEach(function(k){if(p.get(k))$(k).value=p.get(k);});}catch(e){}
+var fs=$("fs");
+function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function sync(){var on=isFull();fs.textContent=on?"✕ Exit full screen":"⛶ Full screen";fs.setAttribute("aria-pressed",on?"true":"false");}
+fs.addEventListener("click",function(){var el=document.documentElement;
+  if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;if(!req){window.open(location.href,"_blank","noopener");return;}
+  var r=req.call(el);if(r&&r.catch){r.catch(function(){window.open(location.href,"_blank","noopener");});}});
+document.addEventListener("fullscreenchange",sync);document.addEventListener("webkitfullscreenchange",sync);
+render();
+})();
+</script>
+</body>
+</html>
