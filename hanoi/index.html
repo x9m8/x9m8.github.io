@@ -1,0 +1,88 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: The Tower That Needs 2ⁿ − 1 Moves | x9m8</title>
+<meta name="description" content="Play the Tower of Hanoi, then let the solver run. A live move counter shows the count in binary, so the disk to move at each step can be read straight off the lowest 1 bit.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:150px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:2.2em;display:inline-block}
+#read{display:flex;flex-wrap:wrap;gap:4px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+#bin{font:600 20px ui-monospace,Menlo,Consolas,monospace;letter-spacing:.08em;display:flex;gap:2px;align-items:center;flex-wrap:wrap}
+#bin i{font-style:normal;padding:1px 5px;border-radius:4px;background:#161b22;color:#8b949e}
+#bin i.hi{background:#f0883e;color:#0d1117}
+.box{flex:1;min-height:0;position:relative}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block;touch-action:manipulation}
+#msg{position:absolute;left:0;right:0;top:8px;text-align:center;color:#8b949e;font-size:13px;pointer-events:none}
+</style></head><body><div id="app">
+<div id="top">
+<label>disks <input id="n" type="range" min="1" max="10" step="1" value="4"><b class="v" id="nv"></b></label>
+<label>speed <input id="sp" type="range" min="0" max="2" step="0.01" value="0.7"><b class="v" id="spv" style="min-width:5em"></b></label>
+<button id="solve">Solve</button><button id="undo">Undo</button><button id="reset">Reset</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="bin"></div>
+<div class="box"><canvas id="c"></canvas><div id="msg">Click a peg to pick up its top disk, then click where it should go.</div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c');
+let n=4,pegs,moves=0,hist=[],sel=-1,auto=false,autoMove=0,last=null,flash=0,solvedAt=null,lastDisk=0,lastByAuto=false;
+const COL=['#58a6ff','#f0883e','#3fb950','#d2a8ff','#ff7b72','#e3b341','#79c0ff','#ffa657','#7ee787','#f778ba'];
+function setup(){n=+$('n').value;pegs=[[],[],[]];for(let i=n;i>=1;i--)pegs[0].push(i);moves=0;hist=[];sel=-1;auto=false;autoMove=0;last=null;lastDisk=0;lastByAuto=false;$('solve').textContent='Solve';$('nv').textContent=n;
+ $('msg').textContent='Click a peg to pick up its top disk, then click where it should go.'}
+function rate(){return Math.round(Math.pow(10,+$('sp').value)*10)/10}
+function tz(m){let k=0;while(m&&!(m&1)){m>>=1;k++}return k}
+function doMove(a,b,byAuto){const d=pegs[a].pop();pegs[b].push(d);moves++;hist.push([a,b]);last=[a,b,d];lastDisk=d;lastByAuto=!!byAuto;flash=1}
+function canMove(a,b){if(a===b||!pegs[a].length)return false;const d=pegs[a][pegs[a].length-1];return !pegs[b].length||pegs[b][pegs[b].length-1]>d}
+function done(){return pegs[2].length===n}
+// iterative optimal solver step (from the standard start)
+function nextAuto(){
+ const m=autoMove+1;
+ let pos=p=>pegs[p].length?pegs[p][pegs[p].length-1]:99;
+ if(m%2===1){const loc=[0,1,2].find(p=>pegs[p].includes(1));const dirv=(n%2===1)?2:1;const to=(loc+dirv)%3;return [loc,to]}
+ const others=[0,1,2].filter(p=>pos(p)!==1);const [x,y]=others;
+ return pos(x)<pos(y)?[x,y]:[y,x];
+}
+$('n').oninput=setup;
+$('sp').oninput=()=>{$('spv').textContent=rate()+' moves/s'};$('spv').textContent=rate()+' moves/s';
+$('reset').onclick=setup;
+$('undo').onclick=()=>{if(!hist.length||auto)return;const [a,b]=hist.pop();const d=pegs[b].pop();pegs[a].push(d);moves--;last=null;lastDisk=0;sel=-1};
+$('solve').onclick=()=>{if(auto){auto=false;$('solve').textContent='Resume';return}
+ if(autoMove===0||moves!==autoMove){setup();} auto=true;$('solve').textContent='Pause'};
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+function geom(){const W=cv.getBoundingClientRect().width,H=cv.getBoundingClientRect().height;return {W,H,px:p=>W*(0.2+0.3*p),base:H-30,ph:Math.min(H*0.7,H-90),dh:Math.min(44,(Math.min(H*0.7,H-90)-14)/Math.max(n,6)),maxw:Math.min(W*0.27,200)}}
+cv.addEventListener('pointerdown',e=>{if(auto)return;const r=cv.getBoundingClientRect(),x=e.clientX-r.left;const g=geom();let p=Math.round((x/g.W-0.2)/0.3);p=Math.max(0,Math.min(2,p));
+ if(sel<0){if(pegs[p].length)sel=p}else{if(sel===p){sel=-1}else if(canMove(sel,p)){doMove(sel,p,false);sel=-1}else{flash=-1;sel=-1;$('msg').textContent='A disk cannot sit on a smaller one.'}}});
+function draw(){
+ const k=devicePixelRatio||1,b=cv.getBoundingClientRect();cv.width=b.width*k;cv.height=b.height*k;const x=cv.getContext('2d');x.setTransform(k,0,0,k,0,0);
+ const g=geom();
+ x.fillStyle='#161b22';x.fillRect(g.W*0.04,g.base,g.W*0.92,8);
+ for(let p=0;p<3;p++){x.fillStyle=sel===p?'#58a6ff':'#30363d';x.fillRect(g.px(p)-3,g.base-g.ph,6,g.ph);x.fillStyle='#8b949e';x.font='12px system-ui';x.textAlign='center';x.fillText('ABC'[p],g.px(p),g.base+22)}
+ for(let p=0;p<3;p++){pegs[p].forEach((d,i)=>{const w=18+(g.maxw-18)*d/Math.max(n,1),h=g.dh-3,y=g.base-(i+1)*g.dh;let yy=y;
+   if(sel===p&&i===pegs[p].length-1)yy=g.base-g.ph-g.dh;
+   x.fillStyle=COL[(d-1)%10];x.beginPath();x.roundRect(g.px(p)-w/2,yy,w,h,5);x.fill();
+   if(last&&last[2]===d&&flash>0){x.strokeStyle='#fff';x.lineWidth=2;x.stroke()}})}
+ flash=Math.max(0,flash-0.03);
+ // readout
+ const mn=Math.pow(2,n)-1;
+ $('read').innerHTML=`<span>moves made <b>${moves}</b></span><span>minimum for ${n} disks: 2<sup>${n}</sup> − 1 = <b>${mn.toLocaleString()}</b></span><span>${done()?(moves===mn?'<b>solved in the minimum</b>':'<b>solved, '+(moves-mn)+' over the minimum</b>'):'unsolved'}</span><span>64 disks would need 2<sup>64</sup> − 1 moves, about <b>5.85×10¹¹ years</b> at 1 move per second</span>`;
+ const bits=Math.max(n,String(moves.toString(2)).length),s=moves.toString(2).padStart(bits,'0'),lowest=moves?tz(moves):-1;
+ let h='<span style="font:13px system-ui;color:#8b949e;margin-right:8px">move count in binary:</span>';
+ for(let i=0;i<s.length;i++){const bitIndex=s.length-1-i;h+=`<i class="${lastByAuto&&bitIndex===lowest&&s[i]==='1'?'hi':''}">${s[i]}</i>`}
+ h+=`<span style="font:13px system-ui;color:#8b949e;margin-left:10px">${moves&&lastByAuto?'lowest 1 is bit '+lowest+': disk '+(lowest+1)+' moved':(moves?'':'')}</span>`;
+ $('bin').innerHTML=h;
+ if(done())$('msg').textContent=moves===mn?'Solved in the minimum number of moves.':'Solved. The minimum was '+mn+'; Reset or change the disk count to try again.';
+}
+const q=new URLSearchParams(location.search);if(q.get('n')){$('n').value=q.get('n')}setup();
+if(q.get('play')){const m=+q.get('play');autoMove=0;for(let i=0;i<m&&!done();i++){const [a,b]=nextAuto();autoMove++;doMove(a,b,true)}}
+let acc=0,lt=performance.now();
+(function loop(t){const dt=Math.min(0.1,(t-lt)/1000);lt=t;
+ if(auto&&!done()){acc+=dt*rate();while(acc>=1&&!done()){acc-=1;const [a,b]=nextAuto();autoMove++;doMove(a,b,true)} if(done()){auto=false;$('solve').textContent='Solve';autoMove=0}}
+ draw();requestAnimationFrame(loop)})(lt);
+</script></body></html>
