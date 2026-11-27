@@ -1,0 +1,135 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Magnetic Field Lines – x9m8</title>
+<style>
+  :root{--bg:#0b0c0f;--line:#2a2e37;--ink:#ece6d8;--mut:#9a9486;--brass:#c9a24d;--brass2:#7a5f26}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 30% 0%,#1a1c22,#08090b 70%);color:var(--ink);font:15px/1.45 Georgia,"Times New Roman",serif}
+  .app{max-width:1100px;margin:0 auto;padding:14px;display:grid;gap:14px}
+  .frame{padding:10px;border-radius:16px;background:linear-gradient(145deg,#e6c675,#8a6c2b 45%,#4b3913);box-shadow:0 20px 60px #000c}
+  .stage{border-radius:8px;overflow:hidden;background:#0a0907;aspect-ratio:1000/700;box-shadow:inset 0 0 40px #000;touch-action:none;cursor:grab}
+  canvas{display:block;width:100%;height:100%}
+  .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;background:linear-gradient(180deg,#171a20,#101216);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h1{font-size:1.25rem;margin:0;color:#f4e9cf}
+  .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .sub{margin:2px 0 0;color:var(--mut);font-size:.88rem;max-width:720px}
+  label{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut);margin-bottom:2px}
+  input[type=range]{width:100%;accent-color:var(--brass)}
+  button{font:inherit;font-size:.88rem;color:var(--ink);background:#1b1e25;border:1px solid var(--line);border-radius:9px;padding:8px 11px;cursor:pointer}
+  button:hover{border-color:var(--brass)}button[aria-pressed=true]{background:var(--brass2);border-color:var(--brass);color:#fff}
+  button:focus-visible,input:focus-visible{outline:2px solid #e8c875;outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .note{font-size:.78rem;color:var(--mut)}
+  .stat{font-variant-numeric:tabular-nums;color:var(--brass)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head"><div><h1>Magnetic Field Lines</h1><p class="sub">Drag a magnet to move it, drag either end to turn it, double-click to flip it. The field lines and the iron filings redraw as the magnets move.</p></div>
+    <button id="fs" type="button" aria-pressed="false">⛶ Full screen</button></div>
+  <div class="frame"><div class="stage" id="stage"><canvas id="c" width="1000" height="700"></canvas></div></div>
+  <div class="bar">
+    <div class="row" id="views"><button data-v="b" type="button" aria-pressed="true">Both</button><button data-v="f" type="button" aria-pressed="false">Filings</button><button data-v="l" type="button" aria-pressed="false">Lines</button></div>
+    <div class="row" id="pre"></div>
+    <div><label for="dn"><span>Lines per pole</span><span class="stat" id="dnv"></span></label><input id="dn" type="range" min="6" max="32" value="16"></div>
+    <div class="row"><button id="add" type="button">Add magnet</button><button id="del" type="button">Remove last</button><button id="cp" type="button" aria-pressed="true">Compass on</button></div>
+    <div class="note" id="info"></div>
+  </div>
+  <div class="note">Model: each bar magnet is treated as a pair of opposite point poles, and the field in the plane is the sum of inverse-square contributions from every pole. It is a teaching model of a bar magnet's field, not a full 3D calculation.</div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var cv=$("c"),x=cv.getContext("2d"),W=1000,H=700;
+var st={view:"b",dens:16,compass:true,sel:-1,mx:500,my:350,hasMouse:false,pre:"attract"};
+var mags=[],drag=null,dirty=true;
+var LEN=120,MW=34;
+var PRESETS={single:[[500,350,0]],attract:[[340,350,0],[660,350,0]],repel:[[340,350,0],[660,350,Math.PI]],three:[[500,230,Math.PI/2],[330,480,0],[670,480,Math.PI]],quad:[[360,250,0],[640,250,Math.PI],[360,450,Math.PI],[640,450,0]]};
+var NAMES={single:"Single",attract:"Attract",repel:"Repel",three:"Three",quad:"Four"};
+function setPre(k){st.pre=k;mags=PRESETS[k].map(function(a){return {x:a[0],y:a[1],a:a[2]};});st.sel=-1;dirty=true;ui();}
+function poles(){var p=[];mags.forEach(function(m,i){var c=Math.cos(m.a),s=Math.sin(m.a);p.push({x:m.x+c*LEN/2,y:m.y+s*LEN/2,q:1,m:i});p.push({x:m.x-c*LEN/2,y:m.y-s*LEN/2,q:-1,m:i});});return p;}
+var P=[];
+function B(px,py,out){var bx=0,by=0;for(var i=0;i<P.length;i++){var p=P[i],dx=px-p.x,dy=py-p.y,r2=dx*dx+dy*dy+36,r=Math.sqrt(r2),k=p.q*1e4/(r2*r);bx+=dx*k;by+=dy*k;}out[0]=bx;out[1]=by;}
+function drawField(){
+  x.fillStyle="#0a0907";x.fillRect(0,0,W,H);
+  var g=x.createRadialGradient(W/2,H/2,60,W/2,H/2,W*0.7);g.addColorStop(0,"#1c1812");g.addColorStop(1,"#070605");x.fillStyle=g;x.fillRect(0,0,W,H);
+  P=poles();var o=[0,0];
+  if(st.view!=="l"){ // iron filings
+    var cell=11,rnd=mulberry(7);
+    for(var gy=cell/2;gy<H;gy+=cell)for(var gx=cell/2;gx<W;gx+=cell){var px=gx+(rnd()-.5)*cell,py=gy+(rnd()-.5)*cell;B(px,py,o);var m=Math.sqrt(o[0]*o[0]+o[1]*o[1]);if(m<1e-9)continue;var s=Math.min(1,Math.pow(m*14,0.45));
+      var ux=o[0]/m,uy=o[1]/m,l=4+5*s;x.strokeStyle="rgba(214,196,150,"+(0.14+0.62*s)+")";x.lineWidth=1.1;x.beginPath();x.moveTo(px-ux*l,py-uy*l);x.lineTo(px+ux*l,py+uy*l);x.stroke();}}
+  if(st.view!=="f"){
+    var n=st.dens;x.lineWidth=1.5;
+    for(var i=0;i<P.length;i++){var p=P[i];if(p.q<0)continue;
+      for(var j=0;j<n;j++){var th=2*Math.PI*(j+0.5)/n+mags[p.m].a*0,sx=p.x+Math.cos(th)*7,sy=p.y+Math.sin(th)*7;trace(sx,sy,1);}}
+  }
+  // magnets
+  for(i=0;i<mags.length;i++)drawMagnet(mags[i],i===st.sel);
+  // compass
+  if(st.compass&&st.hasMouse)drawCompass();
+}
+function trace(sx,sy,dir){var px=sx,py=sy,o=[0,0],pts=[[px,py]],h=4,steps=0;
+  while(steps++<1800){B(px,py,o);var m=Math.sqrt(o[0]*o[0]+o[1]*o[1]);if(m<1e-7)break;var ux=o[0]/m*dir,uy=o[1]/m*dir;
+    var mx=px+ux*h/2,my=py+uy*h/2;B(mx,my,o);m=Math.sqrt(o[0]*o[0]+o[1]*o[1]);if(m<1e-7)break;px+=o[0]/m*dir*h;py+=o[1]/m*dir*h;pts.push([px,py]);
+    if(px<-20||px>W+20||py<-20||py>H+20)break;var hit=false;for(var k=0;k<P.length;k++){if(P[k].q<0){var dx=px-P[k].x,dy=py-P[k].y;if(dx*dx+dy*dy<64){hit=true;break;}}}if(hit)break;}
+  if(pts.length<3)return;
+  x.strokeStyle="rgba(232,200,117,.12)";x.lineWidth=4;x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(var i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();
+  x.strokeStyle="rgba(240,214,140,.85)";x.lineWidth=1.3;x.beginPath();x.moveTo(pts[0][0],pts[0][1]);for(i=1;i<pts.length;i++)x.lineTo(pts[i][0],pts[i][1]);x.stroke();
+  // arrow at middle
+  var mi=Math.floor(pts.length/2);if(mi>1&&mi<pts.length-1){var a=pts[mi-1],b=pts[mi+1],an=Math.atan2(b[1]-a[1],b[0]-a[0]),c=pts[mi];x.fillStyle="#f5e3ac";x.beginPath();x.moveTo(c[0]+Math.cos(an)*6,c[1]+Math.sin(an)*6);x.lineTo(c[0]+Math.cos(an+2.5)*5,c[1]+Math.sin(an+2.5)*5);x.lineTo(c[0]+Math.cos(an-2.5)*5,c[1]+Math.sin(an-2.5)*5);x.closePath();x.fill();}
+}
+function drawMagnet(m,sel){x.save();x.translate(m.x,m.y);x.rotate(m.a);
+  x.shadowColor="rgba(0,0,0,.6)";x.shadowBlur=14;x.shadowOffsetY=5;
+  var n=x.createLinearGradient(0,-MW/2,0,MW/2);n.addColorStop(0,"#d4694a");n.addColorStop(.5,"#a8432b");n.addColorStop(1,"#6e2514");
+  var s=x.createLinearGradient(0,-MW/2,0,MW/2);s.addColorStop(0,"#7f9fbd");s.addColorStop(.5,"#4a6a8a");s.addColorStop(1,"#2c4560");
+  rr(0,-MW/2,LEN/2,MW,6,n);rr(-LEN/2,-MW/2,LEN/2,MW,6,s);x.shadowColor="transparent";
+  x.strokeStyle=sel?"#fff1c4":"#c9a24d";x.lineWidth=sel?2.5:1.6;x.strokeRect(-LEN/2,-MW/2,LEN,MW);
+  x.fillStyle="rgba(255,255,255,.14)";x.fillRect(-LEN/2+2,-MW/2+2,LEN-4,5);
+  x.fillStyle="#fff7e0";x.font="bold 16px Georgia,serif";x.textAlign="center";x.textBaseline="middle";x.rotate(-m.a);
+  var c=Math.cos(m.a),sn=Math.sin(m.a);x.fillText("N",c*LEN/4,sn*LEN/4);x.fillText("S",-c*LEN/4,-sn*LEN/4);x.restore();}
+function rr(px,py,w,h,r,fill){x.fillStyle=fill;x.fillRect(px,py,w,h);}
+function drawCompass(){var o=[0,0];B(st.mx,st.my,o);var m=Math.sqrt(o[0]*o[0]+o[1]*o[1]),an=Math.atan2(o[1],o[0]);
+  x.save();x.translate(st.mx,st.my);x.fillStyle="rgba(20,16,10,.85)";x.strokeStyle="#c9a24d";x.lineWidth=2;x.beginPath();x.arc(0,0,24,0,6.283);x.fill();x.stroke();
+  x.rotate(an);x.fillStyle="#d4694a";x.beginPath();x.moveTo(20,0);x.lineTo(-3,-6);x.lineTo(-3,6);x.closePath();x.fill();x.fillStyle="#7f9fbd";x.beginPath();x.moveTo(-20,0);x.lineTo(3,-6);x.lineTo(3,6);x.closePath();x.fill();x.restore();}
+function mulberry(a){return function(){a|=0;a=a+0x6D2B79F5|0;var t=Math.imul(a^a>>>15,1|a);t=t+Math.imul(t^t>>>7,61|t)^t;return((t^t>>>14)>>>0)/4294967296;};}
+function pt(e){var r=cv.getBoundingClientRect();return [(e.clientX-r.left)*W/r.width,(e.clientY-r.top)*H/r.height];}
+function hit(px,py){for(var i=mags.length-1;i>=0;i--){var m=mags[i],c=Math.cos(m.a),s=Math.sin(m.a);
+  var nx=m.x+c*LEN/2,ny=m.y+s*LEN/2,sx=m.x-c*LEN/2,sy=m.y-s*LEN/2;
+  if(Math.hypot(px-nx,py-ny)<22)return {i:i,mode:"rotN"};if(Math.hypot(px-sx,py-sy)<22)return {i:i,mode:"rotS"};
+  var dx=px-m.x,dy=py-m.y,lx=dx*c+dy*s,ly=-dx*s+dy*c;if(Math.abs(lx)<LEN/2&&Math.abs(ly)<MW/2+4)return {i:i,mode:"move",ox:dx,oy:dy};}return null;}
+var stage=$("stage");
+stage.addEventListener("pointerdown",function(e){var p=pt(e),h=hit(p[0],p[1]);st.mx=p[0];st.my=p[1];st.hasMouse=true;if(h){drag=h;st.sel=h.i;try{stage.setPointerCapture(e.pointerId);}catch(_){}stage.style.cursor="grabbing";}else st.sel=-1;dirty=true;});
+stage.addEventListener("pointermove",function(e){var p=pt(e);st.mx=p[0];st.my=p[1];st.hasMouse=true;
+  if(drag){var m=mags[drag.i];if(drag.mode==="move"){m.x=Math.max(60,Math.min(W-60,p[0]-drag.ox));m.y=Math.max(40,Math.min(H-40,p[1]-drag.oy));}
+    else{var an=Math.atan2(p[1]-m.y,p[0]-m.x);m.a=drag.mode==="rotN"?an:an+Math.PI;}}
+  dirty=true;});
+stage.addEventListener("pointerup",function(){drag=null;stage.style.cursor="grab";});
+stage.addEventListener("pointerleave",function(){st.hasMouse=false;dirty=true;});
+stage.addEventListener("dblclick",function(e){var p=pt(e),h=hit(p[0],p[1]);if(h){mags[h.i].a+=Math.PI;dirty=true;}});
+function ui(){$("dnv").textContent=st.dens;var b=document.querySelectorAll("#views button");for(var i=0;i<b.length;i++)b[i].setAttribute("aria-pressed",b[i].getAttribute("data-v")===st.view);
+  var pb=document.querySelectorAll("#pre button");for(i=0;i<pb.length;i++)pb[i].setAttribute("aria-pressed",pb[i].getAttribute("data-k")===st.pre);
+  $("info").textContent="Magnets: "+mags.length+". Field lines leave each north pole and end on a south pole or leave the frame. The compass shows the field direction at the pointer.";
+  try{history.replaceState(null,"","?s="+st.pre+"&d="+st.dens);}catch(e){}}
+var pr=$("pre");Object.keys(PRESETS).forEach(function(k){var b=document.createElement("button");b.type="button";b.setAttribute("data-k",k);b.textContent=NAMES[k];b.onclick=function(){setPre(k);};pr.appendChild(b);});
+[].forEach.call(document.querySelectorAll("#views button"),function(b){b.onclick=function(){st.view=b.getAttribute("data-v");dirty=true;ui();};});
+$("dn").oninput=function(){st.dens=+this.value;dirty=true;ui();};
+$("add").onclick=function(){if(mags.length>=6)return;mags.push({x:200+Math.random()*600,y:150+Math.random()*400,a:Math.random()*6.283});st.pre="";dirty=true;ui();};
+$("del").onclick=function(){if(mags.length>1){mags.pop();st.sel=-1;st.pre="";dirty=true;ui();}};
+$("cp").onclick=function(){st.compass=!st.compass;this.setAttribute("aria-pressed",st.compass);this.textContent=st.compass?"Compass on":"Compass off";dirty=true;};
+var fsb=$("fs");function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function syncFs(){var on=isFull();fsb.textContent=on?"✕ Exit full screen":"⛶ Full screen";fsb.setAttribute("aria-pressed",on);}
+fsb.onclick=function(){var el=document.documentElement;if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq){window.open(location.href,"_blank","noopener");return;}
+  var r=rq.call(el);if(r&&r.catch)r.catch(function(){window.open(location.href,"_blank","noopener");});};
+document.addEventListener("fullscreenchange",syncFs);document.addEventListener("webkitfullscreenchange",syncFs);
+var s0="attract";try{var q=new URLSearchParams(location.search);if(q.get("s")&&PRESETS[q.get("s")])s0=q.get("s");var d0=+q.get("d");if(d0>=6&&d0<=32){st.dens=d0;$("dn").value=d0;}}catch(e){}
+setPre(s0);
+function loop(){if(dirty){dirty=false;drawField();}requestAnimationFrame(loop);}
+loop();
+})();
+</script>
+</body>
+</html>
