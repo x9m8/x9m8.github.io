@@ -1,0 +1,133 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Tide-Predicting Machine | x9m8 Apps</title>
+<style>
+:root{--bg:#0b0a08;--panel:#14120e;--brass:#c9a24d;--brass2:#e6c879;--dim:#8a7650;--ink:#efe6d2;--teal:#3fa7a0}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{display:flex;flex-direction:column;min-height:100vh;max-width:1400px;margin:0 auto;padding:14px}
+header{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap;border-bottom:1px solid #2a2418;padding-bottom:8px}
+h1{margin:0;font-size:22px;letter-spacing:.06em;color:var(--brass2);font-weight:normal}
+h1 small{display:block;font-size:12px;color:var(--dim);letter-spacing:.14em;text-transform:uppercase;margin-top:3px}
+#read{font-size:13px;color:var(--dim);text-align:right}
+#read b{color:var(--brass2);font-weight:normal;font-size:18px}
+#stage{position:relative;flex:1;min-height:520px;margin-top:10px;border:1px solid #3a301c;border-radius:10px;background:radial-gradient(ellipse at 50% 20%,#1b1710,#0a0907 70%);box-shadow:inset 0 0 0 4px #17130c,inset 0 0 0 5px #5a4a28}
+canvas{display:block;width:100%;height:100%}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(210px,1fr));gap:10px 18px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid #2a2418;border-radius:10px}
+label{font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);display:block;margin-bottom:4px}
+select,input[type=range]{width:100%}
+select{background:#0e0c09;color:var(--ink);border:1px solid #4a3d22;border-radius:6px;padding:6px;font-family:inherit}
+input[type=range]{accent-color:var(--brass)}
+.row{display:flex;gap:8px;flex-wrap:wrap}
+button{background:linear-gradient(#2a2215,#18140d);color:var(--brass2);border:1px solid #6a5630;border-radius:6px;padding:7px 12px;font-family:inherit;cursor:pointer;font-size:13px}
+button:hover{border-color:var(--brass2)}
+button.on{background:linear-gradient(#5a4520,#3a2c14);color:#fff3d0}
+#cons{display:flex;flex-wrap:wrap;gap:6px}
+#cons button{padding:4px 8px;font-size:12px}
+.note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px}
+.val{color:var(--brass2)}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+<h1>Tide-Predicting Machine<small>Kelvin's method · NOAA harmonic constants</small></h1>
+<div id="read">Station <span id="stn" class="val"></span> · <span id="day"></span><br>Height vs mean <b id="ht">0.00 ft</b></div>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ctl">
+<div><label>Station</label><select id="st"></select></div>
+<div><label>Constituents in use: <span id="nv" class="val"></span></label><input id="n" type="range" min="1" max="10" step="1"></div>
+<div><label>Crank speed: <span id="spv" class="val"></span></label><input id="sp" type="range" min="0.5" max="48" step="0.5"></div>
+<div><label>Paper window: <span id="wv" class="val"></span></label><input id="w" type="range" min="1" max="30" step="1"></div>
+<div style="grid-column:1/-1"><label>Wheels (tap to switch one off)</label><div id="cons"></div></div>
+<div class="row" style="grid-column:1/-1">
+<button id="pp">Pause</button><button id="rs">Restart paper</button><button id="sh" class="on">Show components</button><button id="fs">Full screen</button>
+</div>
+</div>
+<p class="note">Each wheel is one tidal constituent: a cosine at a fixed speed, with the amplitude and phase NOAA publishes for the station. The machine adds them, as Kelvin's pulleys and wire did. This version sums the constants without the yearly astronomical arguments and nodal corrections that an official prediction applies, so it draws the true shape of the tide at that station, not the clock times. Not for navigation; use the <a href="https://tidesandcurrents.noaa.gov/" style="color:var(--brass)">NOAA tide tables</a>.</p>
+</div>
+<script>
+// NOAA CO-OPS harmonic constituents (feet, phase GMT degrees, speed degrees/hour)
+var ST={
+pj:{n:"Port Jefferson, NY (8514560)",c:[["M2",3.123,113.5,28.984104],["N2",0.636,90.8,28.43973],["S2",0.512,139.9,30],["K1",0.308,193.1,15.041069],["O1",0.203,221.5,13.943035],["L2",0.171,139.6,29.528479],["NU2",0.148,93.4,28.512583],["K2",0.141,140.1,30.082138],["P1",0.092,205.7,14.958931],["2N2",0.079,70.3,27.895355],["LAM2",0.072,137,29.455626],["M6",0.059,340.2,86.95232],["Q1",0.056,213,13.398661]]},
+bat:{n:"The Battery, NY (8518750)",c:[["M2",2.201,18.2,28.984104],["N2",0.512,0.5,28.43973],["S2",0.42,42.9,30],["K1",0.338,178.5,15.041069],["O1",0.167,176.3,13.943035],["K2",0.118,44.5,30.082138],["P1",0.108,178.8,14.958931],["NU2",0.085,359.7,28.512583],["M4",0.079,264.1,57.96821],["L2",0.075,21,29.528479],["M6",0.075,150.4,86.95232],["MU2",0.075,10,27.968208],["2N2",0.072,347.7,27.895355],["MS4",0.049,258.9,58.984104]]},
+mtk:{n:"Montauk, NY (8510560)",c:[["M2",0.928,48.2,28.984104],["N2",0.249,25.6,28.43973],["K1",0.23,178.9,15.041069],["S2",0.194,58.6,30],["O1",0.157,207.6,13.943035],["P1",0.079,191.6,14.958931],["M4",0.072,343.2,57.96821],["MU2",0.059,353.9,27.968208],["K2",0.049,59.8,30.082138],["MN4",0.043,310,57.423832],["2N2",0.043,3.2,27.895355],["Q1",0.043,201.6,13.398661],["M6",0.039,159.9,86.95232],["NU2",0.039,29.1,28.512583]]},
+pat:{n:"Patchogue, NY (8514322)",c:[["M2",0.486,104,28.984104],["K1",0.125,251.2,15.041069],["N2",0.092,82.2,28.43973],["O1",0.079,248.4,13.943035],["S2",0.069,135.7,30],["P1",0.033,255.3,14.958931],["L2",0.03,100.5,29.528479],["M4",0.026,143.2,57.96821],["NU2",0.023,99.4,28.512583],["S1",0.023,182.3,15]]}
+};
+var NAMES={M2:"principal lunar",S2:"principal solar",N2:"larger lunar elliptic",K1:"lunisolar diurnal",O1:"lunar diurnal",K2:"lunisolar semidiurnal",P1:"solar diurnal",L2:"smaller lunar elliptic",NU2:"larger lunar evectional",M4:"shallow water overtide",M6:"shallow water overtide",MU2:"variational",'2N2':"lunar elliptic second order",MS4:"shallow water compound",MN4:"shallow water compound",Q1:"larger lunar elliptic diurnal",LAM2:"smaller lunar evectional",S1:"solar diurnal",};
+var cv=document.getElementById('c'),cx=cv.getContext('2d'),DPR=1;
+var q=new URLSearchParams(location.search);
+var key=ST[q.get('st')]?q.get('st'):'pj';
+var nUse=+q.get('n')||10, spd=+q.get('sp')||6, win=+q.get('w')||3;
+var off={},t=0,paused=false,showC=true,trace=[],last=0;
+var $=function(i){return document.getElementById(i)};
+Object.keys(ST).forEach(function(k){var o=document.createElement('option');o.value=k;o.textContent=ST[k].n;$('st').appendChild(o)});
+$('st').value=key;
+function cons(){return ST[key].c.slice(0,nUse).filter(function(c){return !off[c[0]]})}
+function h(tt){var s=0,cs=cons();for(var i=0;i<cs.length;i++){var c=cs[i];s+=c[1]*Math.cos((c[3]*tt-c[2])*Math.PI/180)}return s}
+function sync(){
+ var max=ST[key].c.length;$('n').max=max;if(nUse>max)nUse=max;$('n').value=nUse;$('sp').value=spd;$('w').value=win;
+ $('nv').textContent=nUse+' of '+max;$('spv').textContent=spd+' h of tide per second';$('wv').textContent=win+(win>1?' days':' day');
+ $('stn').textContent=ST[key].n;
+ var b=$('cons');b.innerHTML='';ST[key].c.slice(0,nUse).forEach(function(c){var e=document.createElement('button');e.textContent=c[0];e.title=(NAMES[c[0]]||'')+' · '+c[1]+' ft · '+(360/c[3]).toFixed(2)+' h period';e.className=off[c[0]]?'':'on';e.onclick=function(){off[c[0]]=!off[c[0]];trace=[];sync()};b.appendChild(e)});
+ history.replaceState(null,'','?st='+key+'&n='+nUse+'&sp='+spd+'&w='+win);
+}
+$('st').onchange=function(){key=this.value;off={};trace=[];t=0;sync()};
+$('n').oninput=function(){nUse=+this.value;trace=[];sync()};
+$('sp').oninput=function(){spd=+this.value;sync()};
+$('w').oninput=function(){win=+this.value;trace=[];sync()};
+$('pp').onclick=function(){paused=!paused;this.textContent=paused?'Turn crank':'Pause';this.className=paused?'on':''};
+$('rs').onclick=function(){t=0;trace=[]};
+$('sh').onclick=function(){showC=!showC;this.className=showC?'on':''};
+$('fs').onclick=function(){var el=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else if(el.requestFullscreen){el.requestFullscreen().catch(function(){window.open(location.href,'_blank')})}else if(el.webkitRequestFullscreen){el.webkitRequestFullscreen()}else{window.open(location.href,'_blank')}}catch(e){window.open(location.href,'_blank')}};
+function size(){var r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);cv.width=r.width*DPR;cv.height=r.height*DPR}
+window.addEventListener('resize',size);document.addEventListener('fullscreenchange',function(){setTimeout(size,60)});
+function brassGrad(x,y,r){var g=cx.createRadialGradient(x-r*.35,y-r*.4,r*.1,x,y,r);g.addColorStop(0,'#f3dc9a');g.addColorStop(.45,'#c9a24d');g.addColorStop(1,'#5a4320');return g}
+function wheel(x,y,r,ang,amp,ampMax,name,dim){
+ cx.save();cx.globalAlpha=dim?.28:1;
+ // teeth
+ var n=Math.max(18,Math.round(r*1.1));cx.beginPath();for(var i=0;i<n*2;i++){var a=ang+i*Math.PI/n,rr=i%2?r:r*1.07;cx.lineTo(x+Math.cos(a)*rr,y+Math.sin(a)*rr)}cx.closePath();cx.fillStyle=brassGrad(x,y,r*1.07);cx.fill();cx.strokeStyle='#3a2c12';cx.lineWidth=1*DPR;cx.stroke();
+ cx.beginPath();cx.arc(x,y,r*.78,0,7);cx.fillStyle='#2a2112';cx.fill();
+ for(var k=0;k<5;k++){var a2=ang+k*Math.PI*2/5;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(a2)*r*.78,y+Math.sin(a2)*r*.78);cx.strokeStyle='#b8923f';cx.lineWidth=r*.12;cx.stroke()}
+ cx.beginPath();cx.arc(x,y,r*.18,0,7);cx.fillStyle=brassGrad(x,y,r*.18);cx.fill();
+ // crank pin offset by amplitude
+ var pr=r*.7*Math.max(.12,amp/ampMax);var px=x+Math.sin(ang)*pr,py=y-Math.cos(ang)*pr;
+ cx.beginPath();cx.arc(px,py,Math.max(3*DPR,r*.11),0,7);cx.fillStyle='#fff2c8';cx.fill();cx.strokeStyle='#5a4320';cx.stroke();
+ cx.fillStyle='#e6c879';cx.font=(11*DPR)+'px Georgia';cx.textAlign='center';cx.fillText(name,x,y+r+16*DPR);
+ cx.fillStyle='#8a7650';cx.font=(9*DPR)+'px Georgia';cx.fillText(amp.toFixed(2)+' ft',x,y+r+28*DPR);
+ cx.restore();return {x:px,y:py};
+}
+function draw(){
+ var W=cv.width,H=cv.height;cx.clearRect(0,0,W,H);
+ var all=ST[key].c.slice(0,nUse),ampMax=all[0][1];
+ var topH=H*.42,n=all.length,gap=W/(n+1),r=Math.min(gap*.36,topH*.26);
+ // wire path
+ var pins=[];
+ for(var i=0;i<n;i++){var c=all[i],ang=(c[3]*t-c[2])*Math.PI/180;var x=gap*(i+1),y=topH*.42+(i%2?r*.55:-r*.15);pins.push(wheel(x,y,r,ang,c[1],ampMax,c[0],off[c[0]]))}
+ // summing wire over pins
+ cx.beginPath();cx.moveTo(gap*.4,topH*.12);pins.forEach(function(p,i){if(!off[all[i][0]])cx.lineTo(p.x,p.y)});var penX=W-gap*.35;
+ var val=h(t),scale=(H-topH)*.38/Math.max(.5,all.reduce(function(s,c){return s+(off[c[0]]?0:c[1])},0));
+ var baseY=topH+(H-topH)*.5,penY=baseY-val*scale;cx.lineTo(penX,topH*.2);cx.lineTo(penX,penY);cx.strokeStyle='rgba(239,230,210,.75)';cx.lineWidth=1.3*DPR;cx.stroke();
+ // paper
+ var px0=W*.04,px1=penX,ph0=topH+10*DPR,ph1=H-14*DPR;
+ var g=cx.createLinearGradient(0,ph0,0,ph1);g.addColorStop(0,'#efe3c4');g.addColorStop(1,'#d9c79c');cx.fillStyle=g;cx.fillRect(px0,ph0,px1-px0,ph1-ph0);
+ cx.strokeStyle='rgba(90,67,32,.18)';cx.lineWidth=1;var hrs=win*24,pxh=(px1-px0)/hrs;
+ for(var k=0;k<=hrs;k+=(win>6?24:6)){var gx=px1-(((t%(win>6?24:6))+k)*pxh);if(gx>px0){cx.beginPath();cx.moveTo(gx,ph0);cx.lineTo(gx,ph1);cx.stroke()}}
+ for(var ft=-8;ft<=8;ft++){var gy=baseY-ft*scale;if(gy>ph0&&gy<ph1){cx.beginPath();cx.moveTo(px0,gy);cx.lineTo(px1,gy);cx.strokeStyle=ft?'rgba(90,67,32,.14)':'rgba(90,67,32,.45)';cx.stroke();cx.fillStyle='rgba(60,45,20,.6)';cx.font=(9*DPR)+'px Georgia';cx.textAlign='left';cx.fillText((ft>0?'+':'')+ft+' ft',px0+4*DPR,gy-2*DPR)}}
+ // components
+ if(showC){all.slice(0,4).forEach(function(c,ci){if(off[c[0]])return;cx.beginPath();for(var x=px0;x<=px1;x+=2*DPR){var tt=t-(px1-x)/pxh;var y=baseY-c[1]*Math.cos((c[3]*tt-c[2])*Math.PI/180)*scale;x===px0?cx.moveTo(x,y):cx.lineTo(x,y)}cx.strokeStyle=['rgba(63,167,160,.55)','rgba(140,90,40,.45)','rgba(90,110,160,.45)','rgba(150,60,60,.4)'][ci];cx.lineWidth=1*DPR;cx.stroke()})}
+ // trace
+ cx.beginPath();for(var x2=px0;x2<=px1;x2+=1.5*DPR){var tt2=t-(px1-x2)/pxh;if(tt2<0)continue;var y2=baseY-h(tt2)*scale;cx.lineTo(x2,y2)}cx.strokeStyle='#1d1406';cx.lineWidth=2*DPR;cx.stroke();
+ cx.beginPath();cx.arc(penX,penY,5*DPR,0,7);cx.fillStyle='#7a1f12';cx.fill();
+ $('ht').textContent=(val>=0?'+':'')+val.toFixed(2)+' ft';
+ var d=Math.floor(t/24),hh=t-d*24;$('day').textContent='day '+(d+1)+', hour '+hh.toFixed(1);
+}
+function loop(ts){var dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;if(!paused)t+=dt*spd;draw();requestAnimationFrame(loop)}
+t=win*24;size();sync();requestAnimationFrame(loop);
+</script>
+</body>
+</html>

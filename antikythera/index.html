@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Antikythera Mechanism Simulator | x9m8 Apps</title>
+<style>
+:root{--bg:#0a0907;--panel:#14110c;--br:#c9a24d;--br2:#e6c879;--dim:#8a7650;--ink:#efe6d2;--patina:#4f8a78}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{max-width:1400px;margin:0 auto;padding:14px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:1px solid #2a2418;padding-bottom:8px}
+h1{margin:0;font-weight:normal;font-size:22px;letter-spacing:.06em;color:var(--br2)}
+h1 small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-top:3px}
+#read{font-size:13px;color:var(--dim);text-align:right;line-height:1.5}
+#read b{color:var(--br2);font-weight:normal}
+#stage{position:relative;flex:1;min-height:560px;margin-top:10px;border:1px solid #3a301c;border-radius:10px;background:radial-gradient(ellipse at 50% 30%,#1a160f,#080706 72%);box-shadow:inset 0 0 0 4px #15110a,inset 0 0 0 5px #5a4a28;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:grab}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid #2a2418;border-radius:10px}
+label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--br)}
+.row{display:flex;flex-wrap:wrap;gap:8px}
+button{background:linear-gradient(#2a2215,#18140d);color:var(--br2);border:1px solid #6a5630;border-radius:6px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--br2)}button.on{background:linear-gradient(#5a4520,#3a2c14);color:#fff3d0}
+.val{color:var(--br2)}
+.note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+<h1>Antikythera Mechanism<small>Front cosmos · back calendar spirals · one crank</small></h1>
+<div id="read">Crank turns (years): <b id="yr">0.00</b> · Day <b id="dy">1</b> of 365<br>Lunar month <b id="mo">1</b> · Moon: <b id="ph"></b></div>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ctl">
+<div><label>Crank speed: <span id="spv" class="val"></span></label><input id="sp" type="range" min="0" max="120" step="1"></div>
+<div class="row" style="align-items:end"><button id="pp">Pause</button><button id="d1">+1 day</button><button id="m1">+1 month</button><button id="y1">+1 year</button><button id="z">Reset</button></div>
+<div class="row" style="align-items:end"><button id="lb" class="on">Labels</button><button id="vw">Front + back</button><button id="fs">Full screen</button></div>
+</div>
+<p class="note">Drag around the front dial to turn the crank by hand. One full turn of the main wheel is one year. Front: Moon with its phase ball, then rings for Mercury, Venus, Sun, Mars, Jupiter and Saturn, read against the zodiac and a 365-day calendar ring, following the ring order of the 2021 UCL model. Back: the 19-year calendar spiral (235 months in 5 turns), the eclipse spiral (223 months in 4 turns) and a 4-year cycle dial. Planet rates for Mercury (1513 synodic cycles in 480 years), Venus (289 in 462) and Saturn (427 in 442) come from the period relations in the 2021 paper. Mars and Jupiter use NASA orbital periods. Orbits are circles and the starting positions are illustrative, so the dial shows rates and patterns, not real dates.</p>
+</div>
+<script>
+var cv=document.getElementById('c'),cx=cv.getContext('2d'),DPR=1,$=function(i){return document.getElementById(i)};
+var q=new URLSearchParams(location.search);
+var T=+q.get('t')||0, SP=q.has('sp')?+q.get('sp'):20, run=true, labels=true, view=q.get('v')||'both', last=0;
+// rates in revolutions per year (heliocentric for planets)
+var RATE={me:1+1513/480,ve:1+289/462,ea:1,ma:365.2/687.0,ju:365.2/4331,sa:15/442};
+var DIST={me:57.9,ve:108.2,ea:149.6,ma:228.0,ju:778.5,sa:1432.0};
+var START={me:.70,ve:.50,ea:.28,ma:.99,ju:.10,sa:.14};// illustrative
+var MOON=254/19, MONTHS=235/19;
+var COL={mo:'#f2efe6',me:'#b9c4c9',ve:'#f3e3a2',su:'#ffcf4a',ma:'#d0553a',ju:'#e8b87a',sa:'#c9b48a'};
+var NAME={mo:'Moon',me:'Mercury',ve:'Venus',su:'Sun',ma:'Mars',ju:'Jupiter',sa:'Saturn'};
+var ZOD=['Aries','Taurus','Gemini','Cancer','Leo','Virgo','Libra','Scorpio','Sagittarius','Capricorn','Aquarius','Pisces'];
+function helio(k,t){var a=2*Math.PI*(START[k]+RATE[k]*t);return [DIST[k]*Math.cos(a),DIST[k]*Math.sin(a)]}
+function geo(k,t){var p=helio(k,t),e=helio('ea',t);return Math.atan2(p[1]-e[1],p[0]-e[0])}
+function sunL(t){var e=helio('ea',t);return Math.atan2(-e[1],-e[0])}
+function moonL(t){return sunL(0)+2*Math.PI*(MOON*t)+0.9}
+function size(){var r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);cv.width=r.width*DPR;cv.height=r.height*DPR}
+window.addEventListener('resize',size);document.addEventListener('fullscreenchange',function(){setTimeout(size,60)});
+function bronze(x,y,r){var g=cx.createRadialGradient(x-r*.3,y-r*.35,r*.05,x,y,r);g.addColorStop(0,'#6a5a3a');g.addColorStop(.6,'#3b3122');g.addColorStop(1,'#1d1810');return g}
+function ring(x,y,r,w,c){cx.beginPath();cx.arc(x,y,r,0,7);cx.strokeStyle=c;cx.lineWidth=w;cx.stroke()}
+function txt(s,x,y,sz,c,al){cx.fillStyle=c;cx.font=(sz*DPR)+'px Georgia';cx.textAlign=al||'center';cx.textBaseline='middle';cx.fillText(s,x,y)}
+var FC={x:0,y:0,r:0};
+function front(x,y,R){
+ FC={x:x,y:y,r:R};
+ cx.beginPath();cx.arc(x,y,R*1.08,0,7);cx.fillStyle=bronze(x,y,R*1.08);cx.fill();ring(x,y,R*1.08,2*DPR,'#7a6235');
+ // Egyptian calendar ring 365 days (outer), rotates? fixed here
+ ring(x,y,R*1.0,R*.07,'#2a2216');
+ for(var d=0;d<365;d++){var a=-Math.PI/2+d/365*2*Math.PI,l=d%30===0?.06:.03;cx.beginPath();cx.moveTo(x+Math.cos(a)*R*(1.035-l),y+Math.sin(a)*R*(1.035-l));cx.lineTo(x+Math.cos(a)*R*1.035,y+Math.sin(a)*R*1.035);cx.strokeStyle='rgba(230,200,121,.55)';cx.lineWidth=.8*DPR;cx.stroke()}
+ // zodiac ring
+ ring(x,y,R*.9,R*.09,'#30271a');
+ for(var z=0;z<12;z++){var a2=-Math.PI/2-z/12*2*Math.PI;cx.beginPath();cx.moveTo(x+Math.cos(a2)*R*.855,y+Math.sin(a2)*R*.855);cx.lineTo(x+Math.cos(a2)*R*.945,y+Math.sin(a2)*R*.945);cx.strokeStyle='rgba(230,200,121,.6)';cx.lineWidth=1*DPR;cx.stroke();
+  if(labels){var am=a2-Math.PI/12;txt(ZOD[z],x+Math.cos(am)*R*.9,y+Math.sin(am)*R*.9,Math.max(7,R/38),'#cdb27a')}}
+ // planetary rings: inner to outer Moon, Mercury, Venus, Sun, Mars, Jupiter, Saturn
+ var order=['me','ve','su','ma','ju','sa'];
+ var r0=R*.22,dr=(R*.8-r0)/order.length;
+ order.forEach(function(k,i){var rr=r0+dr*(i+.5);ring(x,y,rr,dr*.62,'rgba(120,98,55,.35)');ring(x,y,rr,1*DPR,'rgba(201,162,77,.35)');
+  var L=k==='su'?sunL(T):geo(k,T);var a=-Math.PI/2-L;var px=x+Math.cos(a)*rr,py=y+Math.sin(a)*rr;
+  cx.beginPath();cx.moveTo(x+Math.cos(a)*(rr-dr*.3),y+Math.sin(a)*(rr-dr*.3));cx.lineTo(x+Math.cos(a)*R*.84,y+Math.sin(a)*R*.84);cx.strokeStyle='rgba(239,230,210,.18)';cx.lineWidth=1*DPR;cx.stroke();
+  var sz=k==='su'?dr*.34:dr*.22;var g=cx.createRadialGradient(px-sz*.3,py-sz*.3,1,px,py,sz);g.addColorStop(0,'#fff');g.addColorStop(.35,COL[k]);g.addColorStop(1,'rgba(0,0,0,.6)');cx.beginPath();cx.arc(px,py,sz,0,7);cx.fillStyle=g;cx.fill();
+  if(k==='su'){for(var s=0;s<12;s++){var as=s*Math.PI/6+T*20;cx.beginPath();cx.moveTo(px+Math.cos(as)*sz*1.1,py+Math.sin(as)*sz*1.1);cx.lineTo(px+Math.cos(as)*sz*1.5,py+Math.sin(as)*sz*1.5);cx.strokeStyle='rgba(255,207,74,.7)';cx.stroke()}}
+  if(labels)txt(NAME[k],px,py-sz-8*DPR,Math.max(7,R/40),'#e6c879')});
+ // Moon pointer and phase ball at centre
+ var mL=moonL(T),ma=-Math.PI/2-mL;
+ cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(ma)*R*.84,y+Math.sin(ma)*R*.84);cx.strokeStyle='#e9e2cf';cx.lineWidth=2*DPR;cx.stroke();
+ var sa=-Math.PI/2-sunL(T);cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(sa)*R*.84,y+Math.sin(sa)*R*.84);cx.strokeStyle='#ffcf4a';cx.lineWidth=2.4*DPR;cx.stroke();
+ var br=R*.13,bx=x,by=y;cx.beginPath();cx.arc(bx,by,br*1.25,0,7);cx.fillStyle=bronze(bx,by,br*1.25);cx.fill();
+ var el=((mL-sunL(T))%(2*Math.PI)+2*Math.PI)%(2*Math.PI);// 0 new, pi full
+ cx.save();cx.beginPath();cx.arc(bx,by,br,0,7);cx.clip();cx.fillStyle='#111';cx.fillRect(bx-br,by-br,br*2,br*2);
+ var k2=Math.cos(el);cx.beginPath();if(el<Math.PI)cx.arc(bx,by,br,-Math.PI/2,Math.PI/2,false);else cx.arc(bx,by,br,Math.PI/2,Math.PI*1.5,false);cx.closePath();cx.fillStyle='#f4f1e8';cx.fill();
+ cx.beginPath();cx.ellipse(bx,by,Math.max(.01,Math.abs(k2)*br),br,0,0,7);cx.fillStyle=k2>0?'#111':'#f4f1e8';
+ cx.fill();cx.restore();ring(bx,by,br,1.5*DPR,'#c9a24d');
+ if(labels){txt('Moon phase',x,y+br*1.25+10*DPR,Math.max(7,R/40),'#cdb27a');txt('FRONT',x,y-R*1.08-14*DPR,11,'#8a7650')}
+ // crank on side
+ var ca=2*Math.PI*T,cxr=x+R*1.08+16*DPR;cx.beginPath();cx.arc(cxr,y,10*DPR,0,7);cx.fillStyle='#5a4320';cx.fill();cx.beginPath();cx.moveTo(cxr,y);cx.lineTo(cxr+Math.cos(ca)*22*DPR,y+Math.sin(ca)*22*DPR);cx.strokeStyle='#c9a24d';cx.lineWidth=4*DPR;cx.stroke();cx.beginPath();cx.arc(cxr+Math.cos(ca)*22*DPR,y+Math.sin(ca)*22*DPR,5*DPR,0,7);cx.fillStyle='#e6c879';cx.fill();
+ return el;
+}
+function spiral(x,y,R,turns,cells,months,title,sub){
+ cx.beginPath();cx.arc(x,y,R*1.06,0,7);cx.fillStyle=bronze(x,y,R*1.06);cx.fill();ring(x,y,R*1.06,1.5*DPR,'#7a6235');
+ var r0=R*.32,r1=R*.98,pitch=(r1-r0)/turns;
+ function P(f){var a=-Math.PI/2+f*turns*2*Math.PI,r=r0+pitch*f*turns;return [x+Math.cos(a)*r,y+Math.sin(a)*r,a,r]}
+ for(var s=0;s<=1;s+=.5){cx.beginPath();for(var i=0;i<=600;i++){var f=i/600,a=-Math.PI/2+f*turns*2*Math.PI,r=r0+pitch*(f*turns+s-.5)+pitch*.5;cx.lineTo(x+Math.cos(a)*r,y+Math.sin(a)*r)}cx.strokeStyle='rgba(201,162,77,.45)';cx.lineWidth=1*DPR;cx.stroke()}
+ var cur=Math.floor(months)%cells;
+ for(var c=0;c<cells;c++){var p=P((c+.5)/cells),p2=P(c/cells);var b=[x+Math.cos(p2[2])*(p2[3]-pitch*.5),y+Math.sin(p2[2])*(p2[3]-pitch*.5)],e=[x+Math.cos(p2[2])*(p2[3]+pitch*.5),y+Math.sin(p2[2])*(p2[3]+pitch*.5)];
+  cx.beginPath();cx.moveTo(b[0],b[1]);cx.lineTo(e[0],e[1]);cx.strokeStyle='rgba(201,162,77,.28)';cx.lineWidth=.7*DPR;cx.stroke();
+  if(c===cur){cx.beginPath();cx.arc(p[0],p[1],Math.max(2.5*DPR,pitch*.22),0,7);cx.fillStyle='#ffe08a';cx.fill()}}
+ var fr=(months%cells)/cells,pp=P(fr);cx.beginPath();cx.moveTo(x,y);cx.lineTo(pp[0],pp[1]);cx.strokeStyle='#e9e2cf';cx.lineWidth=2*DPR;cx.stroke();
+ cx.beginPath();cx.arc(pp[0],pp[1],4*DPR,0,7);cx.fillStyle='#e9e2cf';cx.fill();cx.beginPath();cx.arc(x,y,6*DPR,0,7);cx.fillStyle='#c9a24d';cx.fill();
+ if(labels){txt(title,x,y-R*1.06-30*DPR,12,'#e6c879');txt(sub,x,y-R*1.06-15*DPR,9,'#8a7650');txt('month '+(cur+1)+' of '+cells,x,y+R*.16,Math.max(8,R/14),'#cdb27a')}
+}
+function quad(x,y,R,yr){cx.beginPath();cx.arc(x,y,R,0,7);cx.fillStyle=bronze(x,y,R);cx.fill();ring(x,y,R,1.2*DPR,'#7a6235');
+ for(var i=0;i<4;i++){var a=-Math.PI/2+i*Math.PI/2;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(a)*R,y+Math.sin(a)*R);cx.strokeStyle='rgba(201,162,77,.4)';cx.stroke();var am=a+Math.PI/4;txt('year '+(i+1),x+Math.cos(am)*R*.62,y+Math.sin(am)*R*.62,Math.max(7,R/6),'#cdb27a')}
+ var a2=-Math.PI/2+(yr%4)/4*2*Math.PI;cx.beginPath();cx.moveTo(x,y);cx.lineTo(x+Math.cos(a2)*R*.92,y+Math.sin(a2)*R*.92);cx.strokeStyle='#e9e2cf';cx.lineWidth=2*DPR;cx.stroke();
+ if(labels)txt('4-year cycle',x,y+R+10*DPR,9,'#8a7650')}
+function draw(){
+ var W=cv.width,H=cv.height;cx.clearRect(0,0,W,H);
+ var months=MONTHS*T,el;
+ if(view==='front'){var R=Math.min(W,H)*.4;el=front(W/2,H/2+8*DPR,R)}
+ else if(view==='back'){var R2=Math.min(W*.42,H*.24);spiral(W/2,H*.27,R2,5,235,months,'19-year calendar spiral','235 months · 5 turns');spiral(W/2,H*.75,R2,4,223,months,'Eclipse spiral','223 months · 4 turns');quad(W/2+R2*1.7,H*.75,R2*.32,T);el=null}
+ else{var wide=W>H*1.15;if(wide){var R3=Math.min(W*.27,H*.42);el=front(W*.3,H*.52,R3);var R4=Math.min(W*.16,H*.2);spiral(W*.74,H*.28,R4,5,235,months,'19-year calendar spiral','235 months · 5 turns');spiral(W*.74,H*.75,R4,4,223,months,'Eclipse spiral','223 months · 4 turns');quad(W*.74+R4*1.75,H*.75,R4*.34,T)}
+  else{var R5=Math.min(W*.4,H*.27);el=front(W/2,H*.32,R5);var R6=Math.min(W*.22,H*.14);spiral(W*.28,H*.8,R6,5,235,months,'19-year spiral','235 months');spiral(W*.72,H*.8,R6,4,223,months,'Eclipse spiral','223 months')}}
+ if(el===null){el=((moonL(T)-sunL(T))%(2*Math.PI)+2*Math.PI)%(2*Math.PI)}
+ $('yr').textContent=T.toFixed(2);$('dy').textContent=1+Math.floor(((T%1)+1)%1*365);$('mo').textContent=1+Math.floor(((months%235)+235)%235)+' of 235';
+ var f=el/(2*Math.PI);$('ph').textContent=f<.03||f>.97?'new':f<.22?'waxing crescent':f<.28?'first quarter':f<.47?'waxing gibbous':f<.53?'full':f<.72?'waning gibbous':f<.78?'last quarter':'waning crescent';
+}
+function save(){history.replaceState(null,'','?t='+T.toFixed(3)+'&sp='+SP+'&v='+view)}
+function sync(){$('sp').value=SP;$('spv').textContent=SP+' days per second';$('vw').textContent={both:'Front + back',front:'Front only',back:'Back only'}[view]}
+$('sp').oninput=function(){SP=+this.value;sync();save()};
+$('pp').onclick=function(){run=!run;this.textContent=run?'Pause':'Turn';this.className=run?'':'on'};
+$('d1').onclick=function(){T+=1/365;save()};$('m1').onclick=function(){T+=1/MONTHS;save()};$('y1').onclick=function(){T+=1;save()};$('z').onclick=function(){T=0;save()};
+$('lb').onclick=function(){labels=!labels;this.className=labels?'on':''};
+$('vw').onclick=function(){view={both:'front',front:'back',back:'both'}[view];sync();save()};
+$('fs').onclick=function(){var e=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else if(e.requestFullscreen){e.requestFullscreen().catch(function(){window.open(location.href,'_blank')})}else if(e.webkitRequestFullscreen){e.webkitRequestFullscreen()}else window.open(location.href,'_blank')}catch(x){window.open(location.href,'_blank')}};
+var drag=null;
+function ang(ev){var r=cv.getBoundingClientRect();var px=(ev.clientX-r.left)*DPR,py=(ev.clientY-r.top)*DPR;return {a:Math.atan2(py-FC.y,px-FC.x),d:Math.hypot(px-FC.x,py-FC.y)}}
+cv.addEventListener('pointerdown',function(e){var g=ang(e);if(g.d<FC.r*1.3&&view!=='back'){drag=g.a;cv.setPointerCapture(e.pointerId);cv.style.cursor='grabbing'}});
+cv.addEventListener('pointermove',function(e){if(drag===null)return;var g=ang(e),d=g.a-drag;if(d>Math.PI)d-=2*Math.PI;if(d<-Math.PI)d+=2*Math.PI;T+=d/(2*Math.PI);drag=g.a});
+cv.addEventListener('pointerup',function(){if(drag!==null){drag=null;cv.style.cursor='grab';save()}});
+function loop(ts){var dt=last?Math.min(.1,(ts-last)/1000):0;last=ts;if(run&&drag===null)T+=dt*SP/365;draw();requestAnimationFrame(loop)}
+size();sync();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
