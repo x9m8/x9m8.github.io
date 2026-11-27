@@ -1,0 +1,128 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Working Slide Rule | x9m8 Apps</title>
+<style>
+:root{--bg:#0a0907;--panel:#14110c;--br:#c9a24d;--br2:#e6c879;--dim:#8a7650;--ink:#efe6d2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{max-width:1500px;margin:0 auto;padding:14px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:1px solid #2a2418;padding-bottom:8px}
+h1{margin:0;font-weight:normal;font-size:22px;letter-spacing:.06em;color:var(--br2)}
+h1 small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-top:3px}
+#read{font-size:13px;color:var(--dim);text-align:right;line-height:1.6}
+#read b{color:var(--br2);font-weight:normal;font-size:15px}
+#stage{position:relative;flex:1;min-height:560px;margin-top:10px;border:1px solid #3a301c;border-radius:10px;background:radial-gradient(ellipse at 50% 40%,#1a160f,#080706 72%);box-shadow:inset 0 0 0 4px #15110a,inset 0 0 0 5px #5a4a28;touch-action:none}
+canvas{display:block;width:100%;height:100%;cursor:ew-resize}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(240px,1fr));gap:10px 18px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid #2a2418;border-radius:10px}
+label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+select{width:100%;background:#0e0c09;color:var(--ink);border:1px solid #4a3d22;border-radius:6px;padding:6px;font-family:inherit}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+button{background:linear-gradient(#2a2215,#18140d);color:var(--br2);border:1px solid #6a5630;border-radius:6px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--br2)}button.on{background:linear-gradient(#5a4520,#3a2c14);color:#fff3d0}
+#steps{grid-column:1/-1;font-size:14px;line-height:1.6;color:var(--ink);min-height:2.2em}
+#steps b{color:var(--br2);font-weight:normal}
+.note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+<h1>Slide Rule<small>Mannheim scales A B C D with K, CI and L · drag the slide and the cursor</small></h1>
+<div id="read">Cursor on D <b id="vD"></b> · on C <b id="vC"></b> · on A <b id="vA"></b><br>on K <b id="vK"></b> · on CI <b id="vCI"></b> · on L <b id="vL"></b></div>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ctl">
+<div><label>Lesson</label><select id="ls"><option value="">Free use</option><option value="mul">Multiply 2 × 3</option><option value="mul2">Multiply 2.5 × 3.4</option><option value="over">Multiply 4 × 6 (off the end)</option><option value="div">Divide 8.4 ÷ 2.4</option><option value="sq">Square 3.7 with A and D</option><option value="sqrt">Square root of 20</option><option value="cube">Cube of 2.2 with K</option><option value="recip">Reciprocal of 4 with CI</option><option value="log">Logarithm of 5 with L</option></select></div>
+<div class="row"><button id="play">Show the moves</button><button id="z">Reset</button><button id="mg" class="on">Magnifier</button><button id="fs">Full screen</button></div>
+<div id="steps">Drag the middle strip (the slide) left or right. Drag above or below it to move the glass cursor. Arrow keys nudge the cursor; Shift with arrows nudges the slide.</div>
+</div>
+<p class="note">Every scale is a logarithm laid out as distance. C and D run from 1 to 10 over the full length, so adding two lengths multiplies two numbers. A and B squeeze two decades into the same length (squares), K squeezes three (cubes), CI runs backward (reciprocals) and L is evenly divided (the mantissa of the common logarithm). As on a real rule, you track the decimal point yourself: 2 × 3 and 20 × 300 look identical. Readings are given to three significant figures, about what a 10-inch rule allows.</p>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)},cv=$('c'),cx=cv.getContext('2d'),DPR=1;
+var q=new URLSearchParams(location.search);
+var S=q.has('s')?+q.get('s'):0, U=q.has('u')?+q.get('u'):0.30103, mag=true, anim=null;
+var L10=Math.log10;
+function fmt(v){if(!isFinite(v))return '—';var p=v>=100?0:v>=10?1:2;return v.toFixed(p)}
+function geom(){var W=cv.width,H=cv.height,x0=W*.06,x1=W*.94,len=x1-x0;var top=H*.08,h=H*.66;var y={st1:top,sl:top+h*.3,sl2:top+h*.72,st2:top+h};return {W:W,H:H,x0:x0,x1:x1,len:len,top:top,h:h,y:y}}
+function size(){var r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);cv.width=r.width*DPR;cv.height=r.height*DPR}
+window.addEventListener('resize',size);document.addEventListener('fullscreenchange',function(){setTimeout(size,60)});
+// tick generator for log scales spanning `dec` decades over unit length
+function logTicks(dec){var out=[];for(var d=0;d<dec;d++){var b=Math.pow(10,d);var fine=dec===1?[[1,2,.01],[2,4,.02],[4,10,.05]]:dec===2?[[1,2,.02],[2,5,.05],[5,10,.1]]:[[1,3,.05],[3,6,.1],[6,10,.2]];
+ fine.forEach(function(f){for(var v=f[0];v<f[1]-1e-9;v+=f[2]){var vv=Math.round(v*1000)/1000;var lvl=Math.abs(vv-Math.round(vv))<1e-6?0:Math.abs(vv*10-Math.round(vv*10))<1e-6?(Math.abs(vv*2-Math.round(vv*2))<1e-6?1:2):(Math.abs(vv*20-Math.round(vv*20))<1e-6&&dec===1?3:4);out.push([L10(vv*b)/dec,lvl,vv,b])}})}
+ out.push([1,0,10,Math.pow(10,dec-1)]);return out}
+var TK={1:logTicks(1),2:logTicks(2),3:logTicks(3)};
+function drawScale(name,y,dir,dec,offset,inv,linear){var g=geom();var hMax=g.h*.075*dir;
+ cx.save();cx.beginPath();cx.rect(g.x0-30*DPR,Math.min(y,y+hMax*1.6)-4,g.len+60*DPR,Math.abs(hMax)*1.6+8);cx.clip();
+ cx.strokeStyle='#1b1208';cx.fillStyle='#1b1208';
+ var list=linear?(function(){var a=[];for(var i=0;i<=200;i++){a.push([i/200,i%20===0?0:i%10===0?1:i%2===0?3:4,i/200,1])}return a})():TK[dec];
+ var labSz=Math.max(9*DPR,g.h*.034);
+ list.forEach(function(t){var pos=inv?1-t[0]:t[0];var X=g.x0+(pos+offset)*g.len;if(X<g.x0-2||X>g.x1+2)return;var L=[1,.7,.55,.45,.32][t[1]]*hMax;
+  if(dec>1&&t[1]>=3&&!linear)L=.35*hMax;cx.lineWidth=(t[1]===0?1.4:.8)*DPR;cx.beginPath();cx.moveTo(X,y);cx.lineTo(X,y+L);cx.stroke();
+  var lab=null;if(linear){if(t[1]===0)lab=(t[2]).toFixed(1);}else if(t[1]===0){if(dec<3||[1,2,3,5].indexOf(Math.round(t[2]))>=0||t[2]===10)lab=String(Math.round(t[2]*t[3]))}else if(dec===1&&t[1]===1&&t[2]<2.05){lab=String(Math.round(t[2]*10)%10)}
+  if(lab!==null){cx.font=(t[1]===0?labSz:labSz*.75)+'px Georgia';cx.textAlign='center';cx.textBaseline=dir>0?'top':'bottom';cx.fillStyle=inv?'#8a1e12':'#1b1208';cx.fillText(lab,X,y+L+(dir>0?2:-2)*DPR);cx.fillStyle='#1b1208'}});
+ cx.restore();
+ cx.font='bold '+(labSz*1.05)+'px Georgia';cx.textBaseline='middle';cx.textAlign='right';cx.fillStyle=inv?'#8a1e12':'#3a2812';cx.fillText(name,g.x0+offset*g.len-10*DPR,y+hMax*.5);
+}
+function draw(){var g=geom(),W=g.W,H=g.H;cx.clearRect(0,0,W,H);
+ // body (stators)
+ var body=function(y0,y1){var gr=cx.createLinearGradient(0,y0,0,y1);gr.addColorStop(0,'#f6efdc');gr.addColorStop(1,'#e4d8b8');cx.fillStyle=gr;cx.fillRect(g.x0-60*DPR,y0,g.len+120*DPR,y1-y0)};
+ // mahogany backing
+ cx.fillStyle='#3b2114';cx.fillRect(g.x0-70*DPR,g.top-12*DPR,g.len+140*DPR,g.h+24*DPR);
+ body(g.y.st1,g.y.sl-2*DPR);body(g.y.sl2+2*DPR,g.y.st2);
+ // slide
+ var sx=S*g.len;cx.save();cx.translate(sx,0);var gr=cx.createLinearGradient(0,g.y.sl,0,g.y.sl2);gr.addColorStop(0,'#fbf6e8');gr.addColorStop(1,'#ece2c6');cx.fillStyle=gr;cx.fillRect(g.x0-60*DPR,g.y.sl,g.len+120*DPR,g.y.sl2-g.y.sl);cx.strokeStyle='#b49a62';cx.lineWidth=1*DPR;cx.strokeRect(g.x0-60*DPR,g.y.sl,g.len+120*DPR,g.y.sl2-g.y.sl);cx.restore();
+ // scales: top stator K (top edge down), A (above slide, ticks up)
+ var mid1=(g.y.st1+g.y.sl)/2;
+ drawScale('K',g.y.st1+2*DPR,1,3,0);
+ drawScale('A',g.y.sl-2*DPR,-1,2,0);
+ drawScale('B',g.y.sl+1*DPR,1,2,S);
+ drawScale('CI',(g.y.sl+g.y.sl2)/2+g.h*.065,-1,1,S,true);
+ drawScale('C',g.y.sl2-1*DPR,-1,1,S);
+ drawScale('D',g.y.sl2+2*DPR,1,1,0);
+ drawScale('L',g.y.st2-2*DPR,-1,1,0,false,true);
+ // brass end caps / rivets
+ [g.x0-66*DPR,g.x1+56*DPR].forEach(function(X){cx.fillStyle='#9c7a3a';cx.fillRect(X,g.y.st1,10*DPR,g.y.sl-g.y.st1-2*DPR);cx.fillRect(X,g.y.sl2+2*DPR,10*DPR,g.y.st2-g.y.sl2-2*DPR)});
+ // cursor
+ var X=g.x0+U*g.len,cw=Math.max(40*DPR,g.len*.035);cx.fillStyle='rgba(220,235,240,.18)';cx.fillRect(X-cw/2,g.top-22*DPR,cw,g.h+44*DPR);cx.strokeStyle='rgba(201,162,77,.9)';cx.lineWidth=2*DPR;cx.strokeRect(X-cw/2,g.top-22*DPR,cw,g.h+44*DPR);
+ cx.fillStyle='#6b5228';cx.fillRect(X-cw/2,g.top-22*DPR,cw,8*DPR);cx.fillRect(X-cw/2,g.top+g.h+14*DPR,cw,8*DPR);
+ cx.beginPath();cx.moveTo(X,g.top-14*DPR);cx.lineTo(X,g.top+g.h+14*DPR);cx.strokeStyle='#b0200f';cx.lineWidth=1.2*DPR;cx.stroke();
+ // magnifier
+ if(mag){var r=Math.min((H-(g.top+g.h+26*DPR))/2-12*DPR,g.W*.09),mx=Math.min(g.x1-r,Math.max(g.x0+r,X)),my=g.top+g.h+26*DPR+r;var z=3.2;
+  cx.save();cx.beginPath();cx.arc(mx,my,r,0,7);cx.clip();cx.fillStyle='#0b0906';cx.fill();cx.drawImage(cv,X-r/z,(g.y.sl2)-r/z,2*r/z,2*r/z,mx-r,my-r,2*r,2*r);cx.restore();
+  cx.beginPath();cx.arc(mx,my,r,0,7);cx.strokeStyle='#c9a24d';cx.lineWidth=3*DPR;cx.stroke();cx.fillStyle='#8a7650';cx.font=(10*DPR)+'px Georgia';cx.textAlign='center';cx.fillText('C / D at the hairline',mx+r+60*DPR>g.x1?mx-r-60*DPR:mx+r+60*DPR,my)}
+ // readouts
+ var vD=Math.pow(10,U),cpos=U-S;$('vD').textContent=fmt(vD);$('vC').textContent=(cpos>=-1e-6&&cpos<=1+1e-6)?fmt(Math.pow(10,cpos)):'off slide';$('vA').textContent=fmt(Math.pow(10,2*U));$('vK').textContent=fmt(Math.pow(10,3*U));$('vCI').textContent=(cpos>=-1e-6&&cpos<=1+1e-6)?fmt(Math.pow(10,1-cpos)):'off slide';$('vL').textContent=U.toFixed(3);
+}
+function save(){history.replaceState(null,'','?s='+S.toFixed(4)+'&u='+U.toFixed(4))}
+var drag=null;
+function px(e){var r=cv.getBoundingClientRect();return [(e.clientX-r.left)*DPR,(e.clientY-r.top)*DPR]}
+cv.addEventListener('pointerdown',function(e){var p=px(e),g=geom();anim=null;var onSlide=p[1]>g.y.sl&&p[1]<g.y.sl2;drag={k:onSlide?'s':'u',x:p[0],v:onSlide?S:U};if(!onSlide){U=Math.max(0,Math.min(1,(p[0]-g.x0)/g.len));drag.v=U}cv.setPointerCapture(e.pointerId)});
+cv.addEventListener('pointermove',function(e){if(!drag)return;var p=px(e),g=geom(),d=(p[0]-drag.x)/g.len;if(drag.k==='s')S=Math.max(-1,Math.min(1,drag.v+d));else U=Math.max(0,Math.min(1,drag.v+d))});
+cv.addEventListener('pointerup',function(){drag=null;save()});
+window.addEventListener('keydown',function(e){var st=e.shiftKey?.002:.001;if(e.key==='ArrowRight'){e.shiftKey?S+=st:U=Math.min(1,U+st);save()}if(e.key==='ArrowLeft'){e.shiftKey?S-=st:U=Math.max(0,U-st);save()}});
+var LESS={
+mul:[[L10(2),L10(2)],[L10(2),L10(2)+L10(3)],'Set the C index (1) over <b>2</b> on D. Move the cursor to <b>3</b> on C. Read <b>6</b> on D under the hairline. Two lengths added: log 2 + log 3 = log 6.'],
+mul2:[[L10(2.5),L10(2.5)],[L10(2.5),L10(2.5)+L10(3.4)],'C index over <b>2.5</b> on D, cursor to <b>3.4</b> on C, read about <b>8.50</b> on D. Exact answer 8.5.'],
+over:[[L10(4)-1,L10(4)],[L10(4)-1,L10(4)+L10(6)-1],'With the left index over 4, the 6 on C runs off the end. Use the right index instead: set C <b>10</b> over <b>4</b> on D, cursor to <b>6</b> on C, read <b>2.4</b> on D. The rule gives digits only, so the answer is <b>24</b>.'],
+div:[[0,L10(8.4)],[L10(8.4)-L10(2.4),L10(8.4)],'Cursor to <b>8.4</b> on D. Slide <b>2.4</b> on C under the hairline. Read <b>3.5</b> on D under the C index. Division is subtraction of lengths.'],
+sq:[[0,L10(3.7)],[0,L10(3.7)],'Cursor to <b>3.7</b> on D. Read the square on A at the same hairline: about <b>13.7</b> (exact 13.69).'],
+sqrt:[[0,L10(20)/2],[0,L10(20)/2],'Square roots go the other way: cursor to <b>20</b> on A (the right half, because 20 has two digits), then read <b>4.47</b> on D.'],
+cube:[[0,L10(2.2)],[0,L10(2.2)],'Cursor to <b>2.2</b> on D, read <b>10.6</b> on K (exact 10.648).'],
+recip:[[0,0],[0,L10(4)],'Leave the slide centred. Cursor to <b>4</b> on C; read <b>2.5</b> on CI, which means 1/4 = <b>0.25</b>.'],
+log:[[0,0],[0,L10(5)],'Cursor to <b>5</b> on D. Read <b>0.699</b> on L. log₁₀ 5 = 0.69897.']};
+function play(k){var L=LESS[k];if(!L)return;$('steps').innerHTML=L[2];var a=L[0],b=L[1],s0=S,u0=U,t0=performance.now();anim=function(now){var t=(now-t0)/1000;if(t<1.2){var f=ease(t/1.2);S=s0+(a[0]-s0)*f;U=u0+(a[1]-u0)*f}else if(t<1.6){S=a[0];U=a[1]}else if(t<2.8){var f2=ease((t-1.6)/1.2);S=a[0]+(b[0]-a[0])*f2;U=a[1]+(b[1]-a[1])*f2}else{S=b[0];U=b[1];anim=null;save()}}}
+function ease(x){return x<.5?2*x*x:1-Math.pow(-2*x+2,2)/2}
+$('ls').onchange=function(){if(this.value)play(this.value);else $('steps').textContent='Free use: drag the slide and the cursor.'};
+$('play').onclick=function(){var v=$('ls').value||'mul';$('ls').value=v;play(v)};
+$('z').onclick=function(){S=0;U=L10(2);anim=null;save()};
+$('mg').onclick=function(){mag=!mag;this.className=mag?'on':''};
+$('fs').onclick=function(){var e=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else if(e.requestFullscreen){e.requestFullscreen().catch(function(){window.open(location.href,'_blank')})}else if(e.webkitRequestFullscreen){e.webkitRequestFullscreen()}else window.open(location.href,'_blank')}catch(x){window.open(location.href,'_blank')}};
+function loop(now){if(anim)anim(now);draw();requestAnimationFrame(loop)}
+size();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
