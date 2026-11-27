@@ -1,0 +1,224 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Dress Code Decoder – x9m8</title>
+<style>
+  :root{--bg:#f4f1ea;--card:#fffefb;--ink:#1d2433;--muted:#5d6577;--line:#d8d3c6;--accent:#1f3a63;--ok:#2f6b3a;--warn:#9a6a00;--bad:#a3342a;--ok-bg:#e6f1e4;--warn-bg:#fbf0cf;--bad-bg:#f7dfdb;--mid-bg:#e8eefb}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+  .wrap{max-width:1100px;margin:0 auto;padding:18px 16px 28px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:1.5rem;margin:0}.sub{color:var(--muted);margin:2px 0 0;font-size:.95rem}
+  button,select{font:inherit;color:inherit}
+  .btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer;text-align:left}
+  .btn:hover{border-color:var(--accent)}
+  .btn:focus-visible,select:focus-visible,input:focus-visible{outline:3px solid #7d9bd1;outline-offset:2px}
+  .grid{display:grid;grid-template-columns:minmax(0,4fr) minmax(0,8fr);gap:16px}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px;margin-bottom:16px}
+  .card h2{font-size:1.05rem;margin:0 0 10px}
+  .ladder{display:flex;flex-direction:column;gap:6px}
+  .ladder .btn{display:flex;justify-content:space-between;align-items:center;gap:8px;padding:8px 10px}
+  .ladder .btn[aria-pressed=true]{background:var(--accent);color:#fff;border-color:var(--accent)}
+  .bar{height:6px;border-radius:3px;background:#cfd8ea;flex:0 0 60px;position:relative}
+  .bar i{position:absolute;left:0;top:0;bottom:0;border-radius:3px;background:#1f3a63}
+  .btn[aria-pressed=true] .bar{background:#6a86b8}.btn[aria-pressed=true] .bar i{background:#fff}
+  label{display:block;font-size:.92rem;margin:12px 0 4px;color:var(--muted)}
+  select{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  .big{font-size:2rem;font-weight:bold;color:var(--accent);line-height:1.15}
+  ul{margin:8px 0 0;padding-left:18px;font-size:.93rem} li{margin:4px 0}
+  .tag{font-size:.78rem;padding:2px 9px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .tag.yes{background:var(--ok-bg);color:var(--ok);border-color:#b9d6b4}.tag.partial{background:var(--warn-bg);color:var(--warn);border-color:#e6cf86}
+  .tag.no{background:var(--bad-bg);color:var(--bad);border-color:#e3b3ac}.tag.over{background:var(--mid-bg);color:var(--accent);border-color:#b8c7e6}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:16px}@media (max-width:700px){.two{grid-template-columns:1fr}}
+  .src{font-size:.8rem;color:var(--muted)} a{color:var(--accent)}
+  svg{width:100%;height:auto;display:block}
+  .note{font-size:.82rem;color:var(--muted);margin-top:10px;border-top:1px solid var(--line);padding-top:10px}
+  :fullscreen .wrap{max-width:1320px}:fullscreen,:fullscreen body{background:var(--bg);overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div><h1>Dress Code Decoder</h1>
+    <p class="sub">Choose the dress code on the invitation. See what to wear, what to skip, and whether the clothes you own will do.</p></div>
+    <button class="btn" id="fs" type="button" aria-pressed="false">⛶ Full screen</button>
+  </header>
+  <div class="grid">
+    <div>
+      <div class="card"><h2>Dress code on the invitation</h2><div class="ladder" id="ladder" role="group" aria-label="Dress codes from most to least formal"></div></div>
+      <div class="card"><h2>What is in your closet?</h2>
+        <label for="own">Best piece you own for this</label>
+        <select id="own">
+          <option value="tux">A tuxedo</option><option value="dark" selected>A dark suit (navy, charcoal or black)</option>
+          <option value="light">A lighter-colored suit</option><option value="blazer">A sport coat or blazer with trousers</option><option value="casual">Casual clothes</option>
+        </select>
+      </div>
+    </div>
+    <div>
+      <div class="card" id="detail"></div>
+      <div class="card"><h2>Outfit sketch</h2><svg id="art" viewBox="0 0 720 520" role="img" aria-label="Outfit for the chosen dress code"></svg>
+        <div class="note" id="artnote"></div></div>
+    </div>
+  </div>
+  <div class="note" id="srcs"></div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var S={
+ rd:["Reader's Digest","https://rd.com/?p=28671"],
+ mc:["MasterClass","https://www.masterclass.com/articles/a-guide-to-dress-codes"],
+ gt:["Generation Tux","https://generationtux.com/blog/event-guides/formal-dress-code"],
+ knot:["The Knot","https://theknot.com/content/wedding-guest-attire-cheat-sheet"],
+ jos:["Jos. A. Bank","https://www.josbank.com/blog/?p=17"],
+ rmrs:["Real Men Real Style","https://www.realmenrealstyle.com/guide-dress-codes-men/"],
+ bt:["The Black Tux","https://theblacktux.com/blog/dress-codes-types-definitions/"],
+ btg:["The Black Tux (guide)","https://theblacktux.com/blogs/guides/the-complete-guide-to-formal-dress-codes-for-men"],
+ ew:["Easy Weddings","https://easyweddings.com.au/articles/dress-code-information"],
+ ss:["SuitShop","https://suitshop.com/blogs/news/what-dress-code-should-i-specify-on-my-wedding-invitations/"],
+ fb:["FashionBeans","https://www.fashionbeans.com/article/formal-dress-code-guide-men/"],
+ ts:["The Trend Spotter","https://www.thetrendspotter.net/mens-dress-codes/"],
+ op:["Opumo","https://opumo.com/magazine/mens-dress-codes"],
+ yh:["Yahoo Lifestyle","https://www.yahoo.com/lifestyle/wedding-guest-etiquette-dress-codes-153042571.html"]
+};
+var C=[
+ {k:"white",n:"White tie",l:9,aka:"The most formal code. Galas and state dinners.",look:"tails",
+  wear:["Black tailcoat, the long jacket with tails","White vest and white collared shirt","White bow tie","Black patent-leather shoes","White or gray gloves are appropriate"],
+  src:["rd","mc"],notes:["MasterClass places white tie at galas and state dinners."]},
+ {k:"black",n:"Black tie",l:8,aka:"The tuxedo code.",look:"tux",
+  wear:["Tuxedo: black jacket with matching trousers","White dress shirt and black bow tie","Black shoes, patent leather, with black dress socks","Cufflinks and a white pocket square","Cummerbund or vest is optional, never both"],
+  src:["gt","mc","jos"],notes:["Black tie requires a tuxedo. A black suit, a dark suit or a blazer with dress trousers does not count (Jos. A. Bank, via The Knot's quote from Nordstrom's menswear director)."]},
+ {k:"bto",n:"Black tie optional (formal)",l:7,aka:"Tuxedo preferred, dark suit accepted.",look:"dark",
+  wear:["A tuxedo, or a well-tailored dark suit in black, navy or charcoal","With the suit: plain white shirt and a very reserved necktie","Darker colors; deep jewel tones such as burgundy work in accessories"],
+  src:["gt","rmrs","knot"],notes:["Meet the listed code and never exceed it: no white tie at a black tie optional event.","'Formal' on a wedding invitation is often used for black tie optional (Yahoo Lifestyle)."]},
+ {k:"creative",n:"Creative black tie",l:6.5,aka:"Formal with personal expression.",look:"creative",
+  wear:["A tuxedo as the base","One personal touch, such as a colored or patterned bow tie with a matching cummerbund"],
+  src:["btg","rd"],notes:["The Black Tux ranks it below black tie optional and above semi-formal."]},
+ {k:"cocktail",n:"Cocktail or semi-formal",l:5,aka:"The most common wedding code.",look:"dark",
+  wear:["A suit and tie in darker colors such as black, navy and charcoal","Dress shirt; a matching vest is optional","A sport coat with a tie can pass at semi-formal"],
+  src:["gt","ss","yh","jos"],notes:["Sources split on the tie: Jos. A. Bank says a tie is expected, Easy Weddings says it is optional at cocktail.","The Black Tux says semi-formal traditionally meant black tie, though most guides now read it as a dark suit and tie. If in doubt, ask the host."]},
+ {k:"bizformal",n:"Business formal",l:4,aka:"The matched-suit code.",look:"biz",
+  wear:["A matched suit in dark solid or pinstripe","Shirt and tie"],
+  src:["rmrs","fb"],notes:["Patterns other than pinstripes skew more casual (FashionBeans)."]},
+ {k:"bizcasual",n:"Business casual",l:3,aka:"No suit required, still professional.",look:"bizcas",
+  wear:["A suit is not required","The look should still project professionalism"],
+  src:["fb","ts"],notes:["Business casual and smart casual are often lumped together, but business casual must also project professionalism (The Trend Spotter)."]},
+ {k:"smart",n:"Smart casual",l:2,aka:"Relaxed but put together.",look:"smart",
+  wear:["No suit required","Relaxed, with effort visible"],
+  src:["fb","ts"],notes:["For informal events with smart casual, a tie becomes optional (Jos. A. Bank)."]},
+ {k:"casual",n:"Casual",l:1,aka:"Everyday clothes.",look:"casual",
+  wear:["The clothes worn day to day"],
+  src:["op","rmrs"],notes:["Still dress like you made an effort (Real Men Real Style)."]}
+];
+// own x code verdicts: yes / partial / over / no  (+ reason)
+var V={
+ tux:{white:["no","White tie calls for a tailcoat; rent one."],black:["yes","A tuxedo is the required piece."],bto:["yes","A tuxedo is the preferred choice."],creative:["yes","A tuxedo is the base; add one personal touch."],cocktail:["over","Dressier than asked. A dark suit is the usual choice."],bizformal:["over","A tuxedo is evening wear; wear a suit."],bizcasual:["over","Far dressier than asked."],smart:["over","Far dressier than asked."],casual:["over","Far dressier than asked."]},
+ dark:{white:["no","White tie needs a tailcoat."],black:["no","Black tie requires a tuxedo, not a dark suit."],bto:["yes","A dark suit is the accepted alternative: plain white shirt, reserved tie."],creative:["no","Creative black tie builds on a tuxedo."],cocktail:["yes","The standard cocktail look."],bizformal:["yes","Works, if solid or pinstriped."],bizcasual:["yes","Works; a suit is not required, so the tie can go."],smart:["over","Dressier than asked."],casual:["over","Much dressier than asked."]},
+ light:{white:["no","White tie needs a tailcoat."],black:["no","Black tie requires a tuxedo."],bto:["no","Black tie optional names a tuxedo or a dark suit."],creative:["no","Creative black tie builds on a tuxedo."],cocktail:["partial","Light suits are mentioned for cocktail, but darker colors are the safer pick."],bizformal:["partial","Dark solid or pinstripe is the stated standard."],bizcasual:["yes","Works."],smart:["yes","Works."],casual:["over","Dressier than asked."]},
+ blazer:{white:["no","White tie needs a tailcoat."],black:["no","Black tie requires a tuxedo, not a blazer."],bto:["no","A tuxedo or dark suit is expected."],creative:["no","Creative black tie builds on a tuxedo."],cocktail:["partial","A sport coat with a tie can pass at semi-formal; a dark suit is safer."],bizformal:["no","Business formal means a matched suit."],bizcasual:["yes","Works."],smart:["yes","Works."],casual:["over","Dressier than asked."]},
+ casual:{white:["no","Not close; rent a tailcoat outfit."],black:["no","Rent or buy a tuxedo."],bto:["no","A dark suit is the minimum."],creative:["no","A tuxedo is the base."],cocktail:["no","A suit and tie is the usual minimum."],bizformal:["no","A matched suit is expected."],bizcasual:["no","A step up is needed."],smart:["partial","Add a jacket or polished shoes."],casual:["yes","Works."]}
+};
+var VL={yes:"Works",partial:"Possible",over:"Dressier than needed",no:"Not enough"};
+var cur="bto";
+function ladder(){
+  $("ladder").innerHTML=C.map(function(c){return '<button class="btn" type="button" data-k="'+c.k+'" aria-pressed="'+(c.k===cur)+'"><span>'+c.n+'</span><span class="bar"><i style="width:'+(c.l/9*100)+'%"></i></span></button>';}).join("");
+  [].forEach.call($("ladder").querySelectorAll("button"),function(b){b.onclick=function(){cur=b.getAttribute("data-k");render();};});
+}
+function code(){return C.filter(function(c){return c.k===cur;})[0];}
+// ---- outfit drawing ----
+function outfit(look){
+  var P={
+   tails:{jk:"#16181d",lp:"#0d0f13",sh:"#fff",neck:"bowW",vest:"#fff",stripe:1,shoe:"#0a0a0a",tail:1,glove:1},
+   tux:{jk:"#16181d",lp:"#0d0f13",sh:"#fff",neck:"bowB",vest:"",stripe:1,shoe:"#0a0a0a",pocket:"#fff",cuff:1},
+   creative:{jk:"#16181d",lp:"#0d0f13",sh:"#fff",neck:"bowC",vest:"",cum:"#7a1f2b",stripe:1,shoe:"#0a0a0a"},
+   dark:{jk:"#26334f",lp:"#1b2640",sh:"#fff",neck:"tie",tie:"#4a4f5c",shoe:"#1a1209",notch:1,pocket:"#fff"},
+   biz:{jk:"#2a3d63",lp:"#1d2c4a",sh:"#e4ecf7",neck:"tie",tie:"#7a1f2b",shoe:"#1a1209",notch:1,pin:1},
+   bizcas:{jk:"#8a7556",lp:"#6e6150",sh:"#e4ecf7",neck:"open",shoe:"#4a2e18",notch:1,trou:"#b9a98a"},
+   smart:{jk:"",sh:"#d7e0ef",neck:"open",shoe:"#4a2e18",trou:"#4a566e",nojk:1},
+   casual:{jk:"",sh:"#7b8fa6",neck:"tee",shoe:"#e8e8e8",trou:"#2e4268",nojk:1}
+  }[look];
+  var s='<defs><linearGradient id="jg" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#000" stop-opacity=".25"/><stop offset=".5" stop-color="#fff" stop-opacity=".08"/><stop offset="1" stop-color="#000" stop-opacity=".25"/></linearGradient>'
+   +'<pattern id="pin" width="10" height="10" patternUnits="userSpaceOnUse"><line x1="5" y1="0" x2="5" y2="10" stroke="#fff" stroke-opacity=".28"/></pattern></defs>';
+  s+='<rect width="720" height="520" rx="12" fill="#ece7da"/>';
+  var cx=360, trou=P.trou||P.lp||"#222";
+  // trousers
+  s+='<path d="M290 300 L430 300 L440 470 L372 470 L362 350 L358 350 L348 470 L280 470Z" fill="'+trou+'" stroke="#000" stroke-opacity=".4"/>';
+  s+='<path d="M290 300 L430 300 L440 470 L372 470 L362 350 L358 350 L348 470 L280 470Z" fill="url(#jg)"/>';
+  if(P.stripe) s+='<line x1="286" y1="304" x2="280" y2="466" stroke="#fff" stroke-opacity=".35" stroke-width="3"/><line x1="434" y1="304" x2="440" y2="466" stroke="#fff" stroke-opacity=".35" stroke-width="3"/>';
+  // shoes
+  s+='<path d="M278 470 L350 470 L356 492 L270 492Z" fill="'+P.shoe+'" stroke="#000" stroke-opacity=".5"/><path d="M370 470 L442 470 L450 492 L364 492Z" fill="'+P.shoe+'" stroke="#000" stroke-opacity=".5"/>';
+  s+='<path d="M282 478 Q310 474 340 478" stroke="#fff" stroke-opacity=".35" fill="none"/><path d="M380 478 Q410 474 438 478" stroke="#fff" stroke-opacity=".35" fill="none"/>';
+  // tails behind
+  if(P.tail) s+='<path d="M280 250 L440 250 L452 420 L420 400 L400 440 L360 330 L320 440 L300 400 L268 420Z" fill="#0d0f13" stroke="#000" opacity=".9"/>';
+  // shirt
+  var torso='M286 100 Q360 76 434 100 L452 300 L268 300Z';
+  if(P.nojk){
+    s+='<path d="'+torso+'" fill="'+P.sh+'" stroke="#000" stroke-opacity=".3"/>';
+    s+='<path d="M268 120 L226 210 L246 222 L286 150Z M452 120 L494 210 L474 222 L434 150Z" fill="'+P.sh+'" stroke="#000" stroke-opacity=".3"/>';
+  }else{
+    s+='<path d="M286 100 Q360 76 434 100 L444 290 L276 290Z" fill="'+P.sh+'" stroke="#000" stroke-opacity=".3"/>';
+  }
+  // jacket
+  if(!P.nojk){
+    s+='<path d="M286 100 Q360 80 434 100 L460 300 L260 300Z" fill="'+P.jk+'" stroke="#000" stroke-opacity=".5"/>';
+    s+='<path d="M286 100 L238 230 L258 300 L272 300 L286 150Z M434 100 L482 230 L462 300 L448 300 L434 150Z" fill="'+P.jk+'" stroke="#000" stroke-opacity=".5"/>';
+    s+='<path d="M286 100 Q360 80 434 100 L460 300 L260 300Z" fill="url(#jg)"/>';
+    if(P.pin) s+='<path d="M286 100 Q360 80 434 100 L460 300 L260 300Z" fill="url(#pin)"/>';
+    // opening + shirt
+    s+='<path d="M322 98 L360 215 L398 98 L384 96 Q360 106 336 96Z" fill="'+P.sh+'"/>';
+    s+='<path d="M322 98 L360 232 L342 232 L296 122Z" fill="'+(P.lp||P.jk)+'" stroke="#000" stroke-opacity=".5"/><path d="M398 98 L360 232 L378 232 L424 122Z" fill="'+(P.lp||P.jk)+'" stroke="#000" stroke-opacity=".5"/>';
+    if(P.notch) s+='<path d="M312 128 L322 134 L316 142" fill="none" stroke="#fff" stroke-opacity=".3"/><path d="M408 128 L398 134 L404 142" fill="none" stroke="#fff" stroke-opacity=".3"/>';
+    if(P.vest) s+='<path d="M338 200 L360 236 L382 200 L382 262 L338 262Z" fill="'+P.vest+'" stroke="#999"/>';
+    if(P.cum) s+='<rect x="304" y="262" width="112" height="26" rx="4" fill="'+P.cum+'" stroke="#000" stroke-opacity=".4"/>';
+    s+='<line x1="360" y1="232" x2="360" y2="300" stroke="#000" stroke-opacity=".5"/>'+[246,276].map(function(y){return '<circle cx="360" cy="'+y+'" r="4" fill="#0b0d12" stroke="#fff" stroke-opacity=".25"/>';}).join('');
+    s+='<rect x="262" y="262" width="56" height="12" rx="2" fill="#000" fill-opacity=".18"/><rect x="402" y="262" width="56" height="12" rx="2" fill="#000" fill-opacity=".18"/>';
+    if(P.pocket) s+='<path d="M296 168 L318 164 L316 176 L298 178Z" fill="'+P.pocket+'" stroke="#bbb"/>';
+    if(P.cuff) s+='<rect x="236" y="226" width="22" height="9" fill="#fff" stroke="#bbb"/><rect x="462" y="226" width="22" height="9" fill="#fff" stroke="#bbb"/><circle cx="247" cy="231" r="2" fill="#d4a017"/><circle cx="473" cy="231" r="2" fill="#d4a017"/>';
+    if(P.glove) s+='<ellipse cx="248" cy="246" rx="16" ry="12" fill="#f4f4f4" stroke="#bbb"/><ellipse cx="472" cy="246" rx="16" ry="12" fill="#f4f4f4" stroke="#bbb"/>';
+  }
+  // neckwear
+  var n=P.neck;
+  if(n==="tie") s+='<path d="M350 104 L370 104 L376 120 L364 128 L356 128 L344 120Z" fill="'+P.tie+'"/><path d="M356 128 L364 128 L378 230 L360 248 L342 230Z" fill="'+P.tie+'" stroke="#000" stroke-opacity=".4"/>';
+  if(n==="bowW"||n==="bowB"||n==="bowC"){var f=n==="bowW"?"#fff":(n==="bowC"?"#7a1f2b":"#0b0d12");s+='<path d="M334 112 L360 120 L334 132Z M386 112 L360 120 L386 132Z" fill="'+f+'" stroke="#888" stroke-opacity=".5"/><rect x="354" y="114" width="12" height="12" rx="3" fill="'+f+'" stroke="#888" stroke-opacity=".5"/>';
+    if(n==="bowC") s+='<circle cx="344" cy="122" r="1.6" fill="#fff" opacity=".7"/><circle cx="376" cy="122" r="1.6" fill="#fff" opacity=".7"/>';}
+  if(n==="open") s+='<path d="M334 100 L360 128 L386 100 L378 96 Q360 110 342 96Z" fill="#fff" fill-opacity=".25" stroke="#000" stroke-opacity=".3"/>';
+  if(n==="tee") s+='<path d="M334 98 Q360 130 386 98" fill="none" stroke="#000" stroke-opacity=".4" stroke-width="3"/>';
+  // shirt collar for formal
+  if(!P.nojk && (n==="tie"||n.indexOf("bow")===0)) s+='<path d="M334 96 L346 112 L354 100Z M386 96 L374 112 L366 100Z" fill="'+P.sh+'" stroke="#999" stroke-opacity=".6"/>';
+  // sleeves cuffs for casual
+  if(P.nojk) s+='<rect x="226" y="206" width="22" height="26" rx="4" transform="rotate(-18 237 219)" fill="'+P.sh+'" stroke="#000" stroke-opacity=".3"/>';
+  return s;
+}
+function render(){
+  var c=code();
+  var v=V[$("own").value][c.k];
+  var h='<h2>'+c.n+'</h2><div class="big">'+c.n+'</div><div class="src" style="margin-top:4px">'+c.aka+'</div>';
+  h+='<div class="two"><div><h2 style="margin-top:14px">What to wear</h2><ul>'+c.wear.map(function(x){return "<li>"+x+"</li>";}).join("")+'</ul></div>';
+  h+='<div><h2 style="margin-top:14px">Watch for</h2><ul>'+c.notes.map(function(x){return "<li>"+x+"</li>";}).join("")+'</ul></div></div>';
+  h+='<div style="margin-top:14px;padding-top:12px;border-top:1px solid var(--line)"><b>Your closet: </b><span class="tag '+v[0]+'">'+VL[v[0]]+'</span> <span style="font-size:.93rem">'+v[1]+'</span></div>';
+  $("detail").innerHTML=h;
+  $("art").innerHTML=outfit(c.look);
+  var generic=c.look==="bizcas"||c.look==="smart"||c.look==="casual";
+  $("artnote").textContent=generic?"One example outfit. This code has no fixed uniform, so the sketch is an illustration, not a rule.":"Schematic sketch of the pieces listed above, not a photograph.";
+  $("srcs").innerHTML="Sources for this code: "+c.src.map(function(k){return '<a href="'+S[k][1]+'" target="_blank" rel="noopener">'+S[k][0]+'</a>';}).join(", ")+". Dress code definitions vary by region and host; when the invitation is ambiguous, ask.";
+  ladder();
+  try{history.replaceState(null,"","?code="+cur+"&own="+$("own").value);}catch(e){}
+}
+$("own").addEventListener("change",render);
+try{var p=new URLSearchParams(location.search);if(p.get("code")&&C.some(function(c){return c.k===p.get("code");}))cur=p.get("code");if(p.get("own"))$("own").value=p.get("own");}catch(e){}
+var fs=$("fs");
+function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function sync(){var on=isFull();fs.textContent=on?"✕ Exit full screen":"⛶ Full screen";fs.setAttribute("aria-pressed",on?"true":"false");}
+fs.addEventListener("click",function(){var el=document.documentElement;
+  if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var req=el.requestFullscreen||el.webkitRequestFullscreen;if(!req){window.open(location.href,"_blank","noopener");return;}
+  var r=req.call(el);if(r&&r.catch){r.catch(function(){window.open(location.href,"_blank","noopener");});}});
+document.addEventListener("fullscreenchange",sync);document.addEventListener("webkitfullscreenchange",sync);
+render();
+})();
+</script>
+</body>
+</html>
