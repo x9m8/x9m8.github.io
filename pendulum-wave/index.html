@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Pendulum Wave – x9m8</title>
+<style>
+  :root{--bg:#0b0c0f;--line:#2a2e37;--ink:#ece6d8;--mut:#9a9486;--brass:#c9a24d;--brass2:#7a5f26}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 30% 0%,#1a1c22,#08090b 70%);color:var(--ink);font:15px/1.45 Georgia,"Times New Roman",serif}
+  .app{max-width:1200px;margin:0 auto;padding:14px;display:grid;gap:14px}
+  .stage{position:relative;border-radius:14px;overflow:hidden;box-shadow:0 20px 60px #000c,inset 0 0 0 1px #ffffff10;background:#07080a;aspect-ratio:1000/600}
+  canvas{display:block;width:100%;height:100%}
+  .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;background:linear-gradient(180deg,#171a20,#101216);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h1{font-size:1.25rem;margin:0;color:#f4e9cf}
+  .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .sub{margin:2px 0 0;color:var(--mut);font-size:.88rem;max-width:700px}
+  label{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut);margin-bottom:2px}
+  input[type=range]{width:100%;accent-color:var(--brass)}
+  button{font:inherit;font-size:.88rem;color:var(--ink);background:#1b1e25;border:1px solid var(--line);border-radius:9px;padding:8px 11px;cursor:pointer}
+  button:hover{border-color:var(--brass)}button[aria-pressed=true]{background:var(--brass2);border-color:var(--brass);color:#fff}
+  button:focus-visible,input:focus-visible{outline:2px solid #e8c875;outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .note{font-size:.78rem;color:var(--mut)}
+  .stat{font-variant-numeric:tabular-nums;color:var(--brass)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head"><div><h1>Pendulum Wave</h1><p class="sub">Each pendulum is a little shorter than the one before, so each swings a little faster. Together they sweep through waves, snakes and scatter, then line up again.</p></div>
+    <button id="fs" type="button" aria-pressed="false">⛶ Full screen</button></div>
+  <div class="stage"><canvas id="c" width="1000" height="600"></canvas></div>
+  <div class="bar">
+    <div><label for="t"><span>Time in the cycle</span><span class="stat" id="tv"></span></label><input id="t" type="range" min="0" max="1000" value="0"></div>
+    <div><label for="cy"><span>Cycle length</span><span class="stat" id="cyv"></span></label><input id="cy" type="range" min="20" max="120" value="60"></div>
+    <div><label for="np"><span>Pendulums</span><span class="stat" id="npv"></span></label><input id="np" type="range" min="8" max="24" value="15"></div>
+    <div><label for="sp"><span>Speed</span><span class="stat" id="spv"></span></label><input id="sp" type="range" min="0.25" max="4" step="0.25" value="1"></div>
+    <div class="row"><button id="play" type="button" aria-pressed="true">Pause</button><button id="rs" type="button">Restart</button><button id="tk" type="button" aria-pressed="false">Ticks off</button></div>
+    <div class="note" id="info"></div>
+  </div>
+  <div class="note">Idealized small-angle pendulums with no friction: the string lengths shown follow L = g·T²/(4π²) with g = 9.81 m/s². Real pendulums lose energy and drift out of sync.</div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var cv=$("c"),x=cv.getContext("2d"),W=1000,H=600,G=9.81;
+var st={cycle:60,n:15,speed:1,t:0,play:true,tick:false,base:51};
+var last=performance.now(),dragging=false;
+var ac=null,lastSign=[];
+function periods(){var a=[];for(var i=0;i<st.n;i++){var N=st.base+i;a.push({N:N,T:st.cycle/N,L:G*Math.pow(st.cycle/N,2)/(4*Math.PI*Math.PI)});}return a;}
+function ui(){var p=periods();$("tv").textContent=(st.t%st.cycle).toFixed(1)+" s";$("cyv").textContent=st.cycle+" s";$("npv").textContent=st.n;$("spv").textContent=st.speed+"×";
+  $("t").value=Math.round(((st.t%st.cycle)/st.cycle)*1000);
+  $("info").textContent="Swings per cycle: "+p[0].N+" to "+p[p.length-1].N+". String lengths: "+(p[0].L*100).toFixed(1)+" cm down to "+(p[p.length-1].L*100).toFixed(1)+" cm.";
+  try{history.replaceState(null,"","?n="+st.n+"&T="+st.cycle);}catch(e){}}
+function tickSound(i){if(!ac)return;var o=ac.createOscillator(),g=ac.createGain();o.type="sine";o.frequency.value=330+i*28;g.gain.setValueAtTime(.06,ac.currentTime);g.gain.exponentialRampToValueAtTime(.0001,ac.currentTime+.18);o.connect(g);g.connect(ac.destination);o.start();o.stop(ac.currentTime+.2);}
+function draw(){
+  x.clearRect(0,0,W,H);
+  var bgp=x.createLinearGradient(0,0,0,H);bgp.addColorStop(0,"#14161b");bgp.addColorStop(.62,"#0b0c0f");bgp.addColorStop(1,"#050608");x.fillStyle=bgp;x.fillRect(0,0,W,H);
+  // floor
+  var fl=x.createLinearGradient(0,470,0,H);fl.addColorStop(0,"#1a1d22");fl.addColorStop(1,"#0a0b0d");x.fillStyle=fl;x.fillRect(0,470,W,H-470);
+  x.strokeStyle="#ffffff0d";for(var gx=0;gx<=W;gx+=50){x.beginPath();x.moveTo(gx,470);x.lineTo(W/2+(gx-W/2)*1.5,H);x.stroke();}
+  var p=periods(),n=p.length,x0=130,x1=870,py=70,A=0.22,scale=1000; // L in m -> px
+  // rail
+  var rg=x.createLinearGradient(0,py-8,0,py+8);rg.addColorStop(0,"#e6c675");rg.addColorStop(.5,"#9b7b33");rg.addColorStop(1,"#4b3913");
+  x.fillStyle=rg;x.fillRect(x0-40,py-7,x1-x0+80,14);x.fillStyle="#00000055";x.fillRect(x0-40,py+7,x1-x0+80,4);
+  [x0-34,x1+34].forEach(function(px){x.fillStyle="#5a4519";x.fillRect(px-4,py,8,330);});
+  var tops=[];
+  for(var i=0;i<n;i++){
+    var q=p[i],th=A*Math.cos(2*Math.PI*q.N*st.t/st.cycle),Lp=q.L*scale,xi=x0+(x1-x0)*(n===1?0:i/(n-1));
+    var s=Lp*Math.sin(th),bx=xi+0.8*s,by=py+Lp*Math.cos(th)+0.25*s;
+    // shadow
+    x.fillStyle="#00000066";x.beginPath();x.ellipse(xi+0.8*s+14,520+0.25*s*0.4,13,4,0,0,6.283);x.fill();
+    // string
+    x.strokeStyle="#cfd3da99";x.lineWidth=1;x.beginPath();x.moveTo(xi,py+7);x.lineTo(bx,by);x.stroke();
+    // bob
+    var hue=i/(n-1||1),r=13;var bg=x.createRadialGradient(bx-4,by-4,1,bx,by,r);
+    var c1="hsl("+(38+hue*10)+",75%,"+(70-hue*8)+"%)",c2="hsl("+(34+hue*6)+",70%,28%)";
+    bg.addColorStop(0,"#fff6d6");bg.addColorStop(.25,c1);bg.addColorStop(1,c2);
+    x.fillStyle=bg;x.beginPath();x.arc(bx,by,r,0,6.283);x.fill();
+    x.strokeStyle="#00000088";x.stroke();
+    tops.push([xi,s]);
+    if(st.tick){var sg=th>=0?1:-1;if(lastSign[i]!==undefined&&lastSign[i]!==sg&&st.play)tickSound(i);lastSign[i]=sg;}
+  }
+  // top-down inset
+  var ix=20,iy=H-150,iw=300,ih=130;
+  x.fillStyle="#0b0c0fcc";x.strokeStyle="#2a2e37";x.lineWidth=1;x.fillRect(ix,iy,iw,ih);x.strokeRect(ix,iy,iw,ih);
+  x.fillStyle="#9a9486";x.font="11px Georgia,serif";x.fillText("Top view",ix+8,iy+14);
+  x.strokeStyle="#ffffff14";x.beginPath();x.moveTo(ix,iy+ih/2+6);x.lineTo(ix+iw,iy+ih/2+6);x.stroke();
+  for(var j=0;j<n;j++){var dx=ix+14+(iw-28)*(n===1?0:j/(n-1)),dy=iy+ih/2+6+tops[j][1]*0.33;
+    x.fillStyle="hsl("+(38+(j/(n-1||1))*10)+",75%,62%)";x.beginPath();x.arc(dx,dy,4,0,6.283);x.fill();}
+}
+function frame(now){var dt=Math.min(.05,(now-last)/1000);last=now;
+  if(st.play&&!dragging){st.t+=dt*st.speed;}
+  draw();if(st.play&&!dragging){$("t").value=Math.round(((st.t%st.cycle)/st.cycle)*1000);$("tv").textContent=(st.t%st.cycle).toFixed(1)+" s";}
+  requestAnimationFrame(frame);}
+$("t").addEventListener("input",function(){dragging=true;st.t=(+this.value/1000)*st.cycle;$("tv").textContent=(st.t%st.cycle).toFixed(1)+" s";});
+$("t").addEventListener("change",function(){dragging=false;});
+$("cy").oninput=function(){var f=(st.t%st.cycle)/st.cycle;st.cycle=+this.value;st.t=f*st.cycle;ui();};
+$("np").oninput=function(){st.n=+this.value;ui();};
+$("sp").oninput=function(){st.speed=+this.value;ui();};
+$("play").onclick=function(){st.play=!st.play;this.setAttribute("aria-pressed",st.play);this.textContent=st.play?"Pause":"Play";};
+$("rs").onclick=function(){st.t=0;ui();};
+$("tk").onclick=function(){st.tick=!st.tick;this.setAttribute("aria-pressed",st.tick);this.textContent=st.tick?"Ticks on":"Ticks off";
+  if(st.tick&&!ac){var C=window.AudioContext||window.webkitAudioContext;if(C)ac=new C();}if(ac&&ac.resume)ac.resume();};
+var fsb=$("fs");function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function syncFs(){var on=isFull();fsb.textContent=on?"✕ Exit full screen":"⛶ Full screen";fsb.setAttribute("aria-pressed",on);}
+fsb.onclick=function(){var el=document.documentElement;if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq){window.open(location.href,"_blank","noopener");return;}
+  var r=rq.call(el);if(r&&r.catch)r.catch(function(){window.open(location.href,"_blank","noopener");});};
+document.addEventListener("fullscreenchange",syncFs);document.addEventListener("webkitfullscreenchange",syncFs);
+try{var q=new URLSearchParams(location.search),n=+q.get("n"),T=+q.get("T");if(n>=8&&n<=24)st.n=n;if(T>=20&&T<=120)st.cycle=T;$("np").value=st.n;$("cy").value=st.cycle;}catch(e){}
+var t0=null;try{t0=new URLSearchParams(location.search).get("t");}catch(e){}if(t0!==null&&!isNaN(+t0))st.t=+t0;
+ui();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
