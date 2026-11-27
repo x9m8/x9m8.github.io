@@ -1,0 +1,242 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Suit and Jacket Size Finder – x9m8</title>
+<style>
+  :root{--bg:#f4f1ea;--card:#fffefb;--ink:#1d2433;--muted:#5d6577;--line:#d8d3c6;--accent:#1f3a63;--ok:#2f6b3a;--warn:#9a6a00;--ok-bg:#e6f1e4;--warn-bg:#fbf0cf}
+  *{box-sizing:border-box}
+  html,body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Georgia,"Times New Roman",serif}
+  .wrap{max-width:1080px;margin:0 auto;padding:18px 16px 28px}
+  header{display:flex;align-items:flex-start;justify-content:space-between;gap:12px;flex-wrap:wrap;margin-bottom:14px}
+  h1{font-size:1.5rem;margin:0}.sub{color:var(--muted);margin:2px 0 0;font-size:.95rem}
+  button,select,input{font:inherit;color:inherit}
+  .btn{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;cursor:pointer}
+  .btn:hover{border-color:var(--accent)}
+  .btn:focus-visible,select:focus-visible,input:focus-visible,a:focus-visible{outline:3px solid #7d9bd1;outline-offset:2px}
+  .grid{display:grid;grid-template-columns:minmax(0,4.6fr) minmax(0,7.4fr);gap:16px}
+  @media (max-width:860px){.grid{grid-template-columns:1fr}}
+  .card{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:16px}
+  .card h2{font-size:1.05rem;margin:0 0 10px}
+  label{display:block;font-size:.92rem;margin:12px 0 4px;color:var(--muted)}
+  select,input[type=number]{width:100%;padding:9px 10px;border:1px solid var(--line);border-radius:8px;background:#fff}
+  input[type=range]{width:100%;accent-color:var(--accent)}
+  .row{display:flex;justify-content:space-between;gap:8px;align-items:baseline}
+  .two{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+  .val{font-variant-numeric:tabular-nums}
+  .big{font-size:2.3rem;font-weight:bold;letter-spacing:.5px;color:var(--accent);line-height:1.1}
+  .tag{font-size:.75rem;padding:2px 8px;border-radius:99px;border:1px solid var(--line);background:#fff;color:var(--muted)}
+  .tag.ok{background:var(--ok-bg);color:var(--ok);border-color:#b9d6b4}
+  .tag.warn{background:var(--warn-bg);color:var(--warn);border-color:#e6cf86}
+  table{width:100%;border-collapse:collapse;font-size:.92rem;margin:8px 0}
+  th,td{text-align:left;padding:6px;border-bottom:1px solid var(--line)}
+  th{font-weight:600;color:var(--muted);font-size:.8rem;text-transform:uppercase;letter-spacing:.04em}
+  ul.flags{margin:8px 0 0;padding-left:18px;font-size:.92rem}
+  ul.flags li{margin:4px 0}
+  svg{width:100%;height:auto;display:block}
+  .note{font-size:.82rem;color:var(--muted);margin-top:14px;border-top:1px solid var(--line);padding-top:10px}
+  a{color:var(--accent)}
+  :fullscreen .wrap{max-width:1320px}
+  :fullscreen,:fullscreen body{background:var(--bg);overflow:auto}
+</style>
+</head>
+<body>
+<div class="wrap">
+  <header>
+    <div>
+      <h1>Suit and Jacket Size Finder</h1>
+      <p class="sub">Enter height, chest and waist. Get a jacket size, length, trouser waist and EU size, with the drawing updating as the numbers change.</p>
+    </div>
+    <button class="btn" id="fs" type="button" aria-pressed="false">⛶ Full screen</button>
+  </header>
+
+  <div class="grid">
+    <div>
+      <div class="card">
+        <h2>Measurements</h2>
+        <label for="unit">Units</label>
+        <select id="unit"><option value="in">Inches (ft and in for height)</option><option value="cm">Centimetres</option></select>
+        <label for="h">Height <span class="val" id="hv"></span></label>
+        <input id="h" type="range" min="60" max="80" step="0.5" value="70">
+        <label for="c">Chest, under the arms at the fullest point <span class="val" id="cv"></span></label>
+        <input id="c" type="range" min="32" max="52" step="0.5" value="40">
+        <label for="w">Natural waist, just above the navel <span class="val" id="wv"></span></label>
+        <input id="w" type="range" min="26" max="50" step="0.5" value="34">
+        <label for="drop">Trouser pairing</label>
+        <select id="drop"><option value="6">Standard drop 6 (jacket 40 with trouser waist 34)</option><option value="7">Drop 7</option></select>
+      </div>
+      <div class="note" id="srcnote">Charts used: jacket size ranges from the Men's Wearhouse suit size chart; length by height from Macy's; drop 6 from The Black Tux; EU conversion from Primark. Brands differ. Use the result as a starting size, then compare it with the brand's own chart.</div>
+    </div>
+
+    <div>
+      <div class="card" style="border:2px solid var(--accent)">
+        <h2>Your size <span class="tag" id="conf"></span></h2>
+        <div class="big" id="size">40R</div>
+        <table>
+          <tr><th>Item</th><th>Result</th></tr>
+          <tr><td>Jacket</td><td id="rj"></td></tr>
+          <tr><td>Length</td><td id="rl"></td></tr>
+          <tr><td>Trouser waist</td><td id="rt"></td></tr>
+          <tr><td>EU size</td><td id="re"></td></tr>
+        </table>
+        <ul class="flags" id="flags"></ul>
+      </div>
+      <div class="card" style="margin-top:16px">
+        <h2>Drawing</h2>
+        <svg id="art" viewBox="0 0 720 560" role="img" aria-label="Suit jacket drawn to the chosen chest, waist and length with tape measures"></svg>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+(function(){
+  var $ = function(i){return document.getElementById(i);};
+  // Men's Wearhouse chart: size -> chest range, waist range (inches)
+  var SIZES = [34,36,38,40,42,44,46,48];
+  var RANGE = {36:"35–36.5",38:"37–38.5",40:"39–40.5",42:"41–42.5",44:"43–44.5",46:"45–46.5"}; // Men's Wearhouse
+  var EU = {34:44,36:46,38:48,40:50,42:52,44:54,46:56,48:58}; // Primark
+  function ftin(i){var f=Math.floor(i/12),r=i-f*12;return f+"'"+(Math.round(r*2)/2)+'"';}
+  function lenBand(h){ // Macy's bands, gaps resolved upward
+    if(h<64) return {k:"S*",n:"Short (below chart range)",off:-20,low:true};
+    if(h<67.5) return {k:"S",n:"Short",off:-14};
+    if(h<71.5) return {k:"R",n:"Regular",off:0};
+    if(h<75)   return {k:"L",n:"Long",off:14};
+    return {k:"XL",n:"Extra long",off:26};
+  }
+  var unit="in";
+  function toIn(v){return unit==="cm"? v/2.54 : v;}
+  function fmt(vIn,isH){
+    if(unit==="cm") return Math.round(vIn*2.54)+" cm";
+    return isH? ftin(vIn) : (Math.round(vIn*2)/2)+'"';
+  }
+  function calc(){
+    var h=+$("h").value, c=+$("c").value, w=+$("w").value;
+    if(unit==="cm"){h/=2.54;c/=2.54;w/=2.54;}
+    return {h:h,c:c,w:w};
+  }
+  function nearestEven(c){ var lo=Math.floor(c/2)*2; return (c-lo>=1)? lo+2: lo; }
+  function setRanges(){
+    var cm = unit==="cm";
+    var H=$("h"),C=$("c"),W=$("w");
+    var cur=calc();
+    if(cm){H.min=152;H.max=203;H.step=1;C.min=81;C.max=132;C.step=1;W.min=66;W.max=127;W.step=1;
+      H.value=Math.round(cur.h*2.54);C.value=Math.round(cur.c*2.54);W.value=Math.round(cur.w*2.54);}
+    else{H.min=60;H.max=80;H.step=.5;C.min=32;C.max=52;C.step=.5;W.min=26;W.max=50;W.step=.5;
+      H.value=Math.round(cur.h*2)/2;C.value=Math.round(cur.c*2)/2;W.value=Math.round(cur.w*2)/2;}
+  }
+  var NS="http://www.w3.org/2000/svg";
+  function draw(size,band,c,w){
+    var cx=340, k=c/40;
+    var sw=96*k, ch=104*k, wh=Math.max(86, 90*(w/34)*0.92)*(c/40>1?1:1), hem=wh+14;
+    // vertical landmarks
+    var yN=92, yS=124, yC=205, yW=300, yH=392+band.off;
+    var s='';
+    s+='<defs>'
+     +'<linearGradient id="cloth" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#27385a"/><stop offset=".5" stop-color="#31466f"/><stop offset="1" stop-color="#22324f"/></linearGradient>'
+     +'<linearGradient id="lap" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#1b2a47"/><stop offset="1" stop-color="#2a3d63"/></linearGradient>'
+     +'<pattern id="twill" width="6" height="6" patternUnits="userSpaceOnUse" patternTransform="rotate(45)"><line x1="0" y1="0" x2="0" y2="6" stroke="#ffffff" stroke-opacity=".05" stroke-width="2"/></pattern>'
+     +'<radialGradient id="btn" cx=".35" cy=".3" r=".8"><stop offset="0" stop-color="#6f7f9f"/><stop offset="1" stop-color="#1a2338"/></radialGradient>'
+     +'</defs>';
+    s+='<rect width="720" height="560" rx="12" fill="#ece7da"/>';
+    // shirt and tie behind
+    s+='<path d="M'+(cx-46)+' '+yN+' L'+(cx-18)+' '+(yS+8)+' L'+(cx)+' '+(yS+150)+' L'+(cx+18)+' '+(yS+8)+' L'+(cx+46)+' '+yN+' L'+(cx+40)+' '+(yH-20)+' L'+(cx-40)+' '+(yH-20)+'Z" fill="#fbfaf6" stroke="#cfc8b6"/>';
+    s+='<path d="M'+(cx-14)+' '+(yS+4)+' L'+(cx+14)+' '+(yS+4)+' L'+(cx+22)+' '+(yS+138)+' L'+cx+' '+(yS+162)+' L'+(cx-22)+' '+(yS+138)+'Z" fill="#7a1f2b"/>';
+    s+='<path d="M'+(cx-12)+' '+(yS-2)+' Q'+cx+' '+(yS-12)+' '+(cx+12)+' '+(yS-2)+' L'+(cx+9)+' '+(yS+20)+' Q'+cx+' '+(yS+26)+' '+(cx-9)+' '+(yS+20)+'Z" fill="#5c1520"/>';
+    // jacket body
+    var L=cx-ch, R=cx+ch, LW=cx-wh, RW=cx+wh, LH=cx-hem, RH=cx+hem, LS=cx-sw, RS=cx+sw;
+    var body='M'+(cx-48)+' '+yN+' Q'+LS+' '+(yN+6)+' '+LS+' '+(yS+12)
+      +' C'+(L-6)+' '+(yC-30)+' '+(L)+' '+(yC-4)+' '+L+' '+(yC+10)
+      +' C'+(L+2)+' '+(yC+50)+' '+(LW)+' '+(yW-30)+' '+LW+' '+yW
+      +' C'+(LW-2)+' '+(yW+40)+' '+(LH-2)+' '+(yH-40)+' '+LH+' '+yH
+      +' L'+(cx-6)+' '+(yH+6)+' L'+(cx-4)+' '+(yS+60)+' L'+(cx+4)+' '+(yS+60)+' L'+(cx+6)+' '+(yH+6)+' L'+RH+' '+yH
+      +' C'+(RH+2)+' '+(yH-40)+' '+(RW+2)+' '+(yW+40)+' '+RW+' '+yW
+      +' C'+(RW)+' '+(yW-30)+' '+(R-2)+' '+(yC+50)+' '+R+' '+(yC+10)
+      +' C'+R+' '+(yC-4)+' '+(R+6)+' '+(yC-30)+' '+RS+' '+(yS+12)
+      +' Q'+RS+' '+(yN+6)+' '+(cx+48)+' '+yN+' L'+(cx+18)+' '+(yS+8)+' L'+(cx)+' '+(yS+80)+' L'+(cx-18)+' '+(yS+8)+'Z';
+    // sleeves
+    var sleeveLen=330;
+    s+='<path d="M'+LS+' '+(yS+8)+' C'+(LS-44)+' '+(yS+60)+' '+(L-64)+' '+(yC+90)+' '+(L-70)+' '+(yC+sleeveLen*0.55)+' L'+(L-38)+' '+(yC+sleeveLen*0.55+6)+' C'+(L-30)+' '+(yC+110)+' '+(L-8)+' '+(yC+30)+' '+L+' '+(yC+6)+'Z" fill="url(#cloth)" stroke="#16223a"/>';
+    s+='<path d="M'+RS+' '+(yS+8)+' C'+(RS+44)+' '+(yS+60)+' '+(R+64)+' '+(yC+90)+' '+(R+70)+' '+(yC+sleeveLen*0.55)+' L'+(R+38)+' '+(yC+sleeveLen*0.55+6)+' C'+(R+30)+' '+(yC+110)+' '+(R+8)+' '+(yC+30)+' '+R+' '+(yC+6)+'Z" fill="url(#cloth)" stroke="#16223a"/>';
+    s+='<path d="'+body+'" fill="url(#cloth)" stroke="#16223a" stroke-width="1.5"/>';
+    s+='<path d="'+body+'" fill="url(#twill)"/>';
+    // lapels
+    s+='<path d="M'+(cx-48)+' '+yN+' L'+(cx-18)+' '+(yS+8)+' L'+cx+' '+(yS+84)+' L'+(cx-10)+' '+(yC+30)+' L'+(cx-56)+' '+(yC-28)+' L'+(cx-44)+' '+(yC-52)+' L'+(cx-70)+' '+(yC-66)+' L'+(cx-60)+' '+(yN+30)+'Z" fill="url(#lap)" stroke="#16223a"/>';
+    s+='<path d="M'+(cx+48)+' '+yN+' L'+(cx+18)+' '+(yS+8)+' L'+cx+' '+(yS+84)+' L'+(cx+10)+' '+(yC+30)+' L'+(cx+56)+' '+(yC-28)+' L'+(cx+44)+' '+(yC-52)+' L'+(cx+70)+' '+(yC-66)+' L'+(cx+60)+' '+(yN+30)+'Z" fill="url(#lap)" stroke="#16223a"/>';
+    // stitching along lapel
+    s+='<path d="M'+(cx-52)+' '+(yN+8)+' L'+(cx-22)+' '+(yS+10)+' L'+(cx-4)+' '+(yS+80)+'" fill="none" stroke="#9fb2d6" stroke-opacity=".55" stroke-dasharray="3 3"/>';
+    s+='<path d="M'+(cx+52)+' '+(yN+8)+' L'+(cx+22)+' '+(yS+10)+' L'+(cx+4)+' '+(yS+80)+'" fill="none" stroke="#9fb2d6" stroke-opacity=".55" stroke-dasharray="3 3"/>';
+    // button stance and buttons
+    s+='<g>'+[yC+30,yC+72].map(function(y){return '<circle cx="'+cx+'" cy="'+y+'" r="8" fill="url(#btn)" stroke="#0f1728"/><circle cx="'+(cx-2)+'" cy="'+(y-2)+'" r="1.6" fill="#e8eefb" opacity=".8"/>';}).join('')+'</g>';
+    // flap pockets
+    var py=yW+22;
+    s+='<rect x="'+(cx-ch*0.82)+'" y="'+py+'" width="'+(ch*0.5)+'" height="20" rx="2" fill="#2a3d63" stroke="#16223a"/>';
+    s+='<rect x="'+(cx+ch*0.32)+'" y="'+py+'" width="'+(ch*0.5)+'" height="20" rx="2" fill="#2a3d63" stroke="#16223a"/>';
+    // chest pocket and pocket square
+    s+='<path d="M'+(cx-ch*0.86)+' '+(yC-4)+' L'+(cx-ch*0.5)+' '+(yC-8)+' L'+(cx-ch*0.5)+' '+(yC+6)+' L'+(cx-ch*0.86)+' '+(yC+8)+'Z" fill="#2a3d63" stroke="#16223a"/>';
+    s+='<path d="M'+(cx-ch*0.82)+' '+(yC-4)+' L'+(cx-ch*0.74)+' '+(yC-16)+' L'+(cx-ch*0.66)+' '+(yC-8)+' L'+(cx-ch*0.58)+' '+(yC-18)+' L'+(cx-ch*0.54)+' '+(yC-7)+'Z" fill="#f6f3ea" stroke="#cfc8b6"/>';
+    // tape: chest
+    function tape(y,x1,x2,label,val){
+      return '<line x1="'+(x1-16)+'" y1="'+y+'" x2="'+(x2+16)+'" y2="'+y+'" stroke="#d4a017" stroke-width="7" stroke-linecap="round" opacity=".92"/>'
+       +'<line x1="'+(x1-16)+'" y1="'+y+'" x2="'+(x2+16)+'" y2="'+y+'" stroke="#6b4e00" stroke-width="1" stroke-dasharray="1 5" />'
+       +'<text x="'+(x2+84)+'" y="'+(y+4)+'" font-size="14" fill="#1d2433" font-family="Georgia,serif">'+label+' '+val+'</text>';
+    }
+    s+=tape(yC+18,L,R,"Chest",fmt(c));
+    s+=tape(yW,LW,RW,"Waist",fmt(w));
+    // length marker
+    var lx=cx-ch-88;
+    s+='<line x1="'+lx+'" y1="'+yN+'" x2="'+lx+'" y2="'+yH+'" stroke="#5d6577" stroke-width="1.4"/><line x1="'+(lx-6)+'" y1="'+yN+'" x2="'+(lx+6)+'" y2="'+yN+'" stroke="#5d6577"/><line x1="'+(lx-6)+'" y1="'+yH+'" x2="'+(lx+6)+'" y2="'+yH+'" stroke="#5d6577"/>';
+    s+='<text x="'+(lx-10)+'" y="'+((yN+yH)/2)+'" font-size="13" fill="#5d6577" text-anchor="middle" transform="rotate(-90 '+(lx-10)+' '+((yN+yH)/2)+')" font-family="Georgia,serif">jacket length: '+band.n.toLowerCase()+'</text>';
+    $("art").innerHTML=s;
+  }
+  function render(){
+    var m=calc(), h=m.h, c=m.c, w=m.w;
+    $("hv").textContent=fmt(h,true); $("cv").textContent=fmt(c); $("wv").textContent=fmt(w);
+    var size=nearestEven(c), clamp=false;
+    if(size<34){size=34;clamp=true;} if(size>48){size=48;clamp=true;}
+    var band=lenBand(h), dropN=+$("drop").value;
+    var trouser=size-dropN, flags=[];
+    var edge=Math.abs(c-size)>=0.75 && Math.abs(c-size)<=1;
+    $("size").textContent=size+band.k.replace("*","");
+    $("rj").textContent="Size "+size+(RANGE[size]?" (chest "+RANGE[size]+" in)":"");
+    $("rl").textContent=band.n+(band.k!=="R"?"":" (typical 5'7.5\"–5'11\")");
+    $("rt").textContent=trouser+" at drop "+dropN;
+    $("re").textContent=EU[size]||"—";
+    var gap=Math.round((w-trouser)*2)/2;
+    if(Math.abs(gap)>=2) flags.push("Natural waist "+(Math.round(w*2)/2)+'" differs from the paired trouser waist ('+trouser+'") by '+Math.abs(gap)+'". Plan on a trouser waist adjustment or buy the trousers separately.');
+    if((c-w)>=10) flags.push("Chest-to-waist gap of "+Math.round(c-w)+'" is larger than the standard drop. Size the jacket to the chest and have the waist taken in; shoulders and chest cannot be altered later.');
+    if(edge) flags.push("Chest sits near the edge between two sizes. Try the next size up if the jacket feels tight when buttoned.");
+    if(clamp) flags.push("Chest is outside the 34–48 range of the charts used. Ask the brand for a made-to-measure size.");
+    if(band.low) flags.push("Height is below the shortest band on the Macy's chart. Expect to shorten sleeves and hem.");
+    if(band.k==="XL") flags.push("Extra long is not stocked by every brand. Check the brand's chart before ordering.");
+    $("flags").innerHTML=flags.length? flags.map(function(f){return "<li>"+f+"</li>";}).join("") : "<li>Measurements sit close to the standard proportions for this size.</li>";
+    var good=flags.length===0;
+    $("conf").textContent=good?"standard fit":"check notes"; $("conf").className="tag "+(good?"ok":"warn");
+    draw(size,band,c,w);
+    try{var q=new URLSearchParams({u:unit,h:$("h").value,c:$("c").value,w:$("w").value,drop:$("drop").value}); history.replaceState(null,"","?"+q.toString());}catch(e){}
+  }
+  $("unit").addEventListener("change",function(){unit=$("unit").value;setRanges();render();});
+  ["h","c","w","drop"].forEach(function(id){$(id).addEventListener("input",render);$(id).addEventListener("change",render);});
+  // URL params
+  try{var p=new URLSearchParams(location.search);
+    if(p.get("u")==="cm"){unit="cm";$("unit").value="cm";setRanges();}
+    ["h","c","w","drop"].forEach(function(k){if(p.get(k)!==null)$(k).value=p.get(k);});
+  }catch(e){}
+  // Full screen
+  var fs=$("fs");
+  function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+  function sync(){var on=isFull();fs.textContent=on?"✕ Exit full screen":"⛶ Full screen";fs.setAttribute("aria-pressed",on?"true":"false");}
+  fs.addEventListener("click",function(){
+    var el=document.documentElement;
+    if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+    var req=el.requestFullscreen||el.webkitRequestFullscreen;
+    if(!req){window.open(location.href,"_blank","noopener");return;}
+    var r=req.call(el); if(r&&r.catch){r.catch(function(){window.open(location.href,"_blank","noopener");});}
+  });
+  document.addEventListener("fullscreenchange",sync);document.addEventListener("webkitfullscreenchange",sync);
+  render();
+})();
+</script>
+</body>
+</html>
