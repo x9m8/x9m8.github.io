@@ -1,0 +1,87 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Four Cosines and a Heart | x9m8</title>
+<meta name="description" content="Bend a heart curve with sliders. Three published heart equations, with the coefficients of the parametric one set by hand and a live view of how each term shapes the curve.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:130px;accent-color:#ff6b81}
+select,button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#ff8fa0;min-width:3em;display:inline-block}
+#eq{font:15px ui-monospace,Menlo,Consolas,monospace;color:#f0883e}
+#note{font-size:13px;color:#8b949e}
+.box{flex:1;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+</style></head><body><div id="app">
+<div id="top">
+<label>curve <select id="mode"><option value="0">parametric, four cosines</option><option value="1">implicit, (x²+y²−1)³ = c·x²y³</option><option value="2">implicit, x² + (y − |x|^p)² = 1</option></select></label>
+<span id="sl"></span>
+<button id="reset">Reset</button><button id="fs">Full screen</button>
+</div>
+<div id="eq"></div>
+<div id="note"></div>
+<div class="box"><canvas id="c"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const DEF={k:16,a:13,b:5,c:2,d:1,cc:1,p:2/3};
+const S=Object.assign({},DEF);let mode=0;
+const defs=[
+ [['k','x scale',0,24,0.1],['a','cos t',0,20,0.1],['b','cos 2t',0,12,0.1],['c','cos 3t',0,8,0.1],['d','cos 4t',0,4,0.05]],
+ [['cc','c',0,2,0.01]],
+ [['p','p',0.1,1.6,0.01]]];
+function build(){const q=new URLSearchParams(location.search);
+ for(const k in DEF){if(q.has(k)&&isFinite(+q.get(k)))S[k]=+q.get(k)}
+ if(q.has('m'))mode=+q.get('m')||0;$('mode').value=mode;mk()}
+function mk(){const el=$('sl');el.innerHTML='';el.style.display='flex';el.style.flexWrap='wrap';el.style.gap='8px 14px';
+ for(const [id,nm,lo,hi,st] of defs[mode]){const l=document.createElement('label');l.innerHTML=nm+' <input type="range" min="'+lo+'" max="'+hi+'" step="'+st+'" value="'+S[id]+'" data-id="'+id+'"><b class="v"></b>';
+  const r=l.querySelector('input'),v=l.querySelector('b');const up=()=>{S[id]=+r.value;v.textContent=(+r.value).toFixed(st<0.1?2:1);draw()};r.oninput=up;v.textContent=(+r.value).toFixed(st<0.1?2:1);el.appendChild(l)}
+ draw()}
+function sizeC(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+function view(){const W=cv.width,H=cv.height,s=Math.min(W,H)/ (mode==0?38:3.2);return {W,H,s,cx:W/2,cy:H/2+(mode==0?s*1.0:0)}}
+function line(pts,V,col,w){g.strokeStyle=col;g.lineWidth=w;g.beginPath();pts.forEach((p,i)=>{const X=V.cx+p[0]*V.s,Y=V.cy-p[1]*V.s;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke()}
+function draw(){
+ g.clearRect(0,0,cv.width,cv.height);const V=view();
+ g.strokeStyle='#161b22';g.lineWidth=1;g.beginPath();g.moveTo(0,V.cy);g.lineTo(V.W,V.cy);g.moveTo(V.cx,0);g.lineTo(V.cx,V.H);g.stroke();
+ const lw=Math.max(2.5,V.W/400);let eq='',note='';
+ if(mode==0){
+  const pts=[],N=720;let area=0;for(let i=0;i<=N;i++){const t=2*Math.PI*i/N;pts.push([S.k*Math.pow(Math.sin(t),3),S.a*Math.cos(t)-S.b*Math.cos(2*t)-S.c*Math.cos(3*t)-S.d*Math.cos(4*t)])}
+  for(let i=0;i<N;i++)area+=pts[i][0]*pts[i+1][1]-pts[i+1][0]*pts[i][1];area=Math.abs(area)/2;
+  g.fillStyle='rgba(255,107,129,.13)';g.beginPath();pts.forEach((p,i)=>{const X=V.cx+p[0]*V.s,Y=V.cy-p[1]*V.s;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.fill();
+  line(pts,V,'#ff6b81',lw);
+  const ys=pts.map(p=>p[1]);const t0=S.a-S.b-S.c-S.d;
+  eq='x = '+S.k.toFixed(1)+' sin³t   y = '+S.a.toFixed(1)+' cos t − '+S.b.toFixed(1)+' cos 2t − '+S.c.toFixed(1)+' cos 3t − '+S.d.toFixed(1)+' cos 4t';
+  note='enclosed area '+area.toFixed(1)+' square units; cleft at (0, '+t0.toFixed(1)+'), bottom tip at (0, '+(-S.a-S.b+S.c-S.d).toFixed(1)+'), highest point y = '+Math.max(...ys).toFixed(1);
+  if(Math.abs(S.k-16)+Math.abs(S.a-13)+Math.abs(S.b-5)+Math.abs(S.c-2)+Math.abs(S.d-1)<1e-9)note+=' (the published heart)';
+ }else if(mode==1){
+  const f=(x,y)=>Math.pow(x*x+y*y-1,3)-S.cc*x*x*y*y*y;
+  const n=Math.round(Math.min(V.W,V.H)/5),L=1.7,h=2*L/n;const Z=[];
+  for(let j=0;j<=n;j++){const row=new Float64Array(n+1);for(let i=0;i<=n;i++)row[i]=f(-L+i*h,L-j*h);Z.push(row)}
+  g.strokeStyle='#ff6b81';g.lineWidth=lw;g.beginPath();
+  const P=(i,j)=>[V.cx+(-L+i*h)*V.s,V.cy-(L-j*h)*V.s];
+  const lerp=(a,b,za,zb)=>{const t=za/(za-zb);return [a[0]+(b[0]-a[0])*t,a[1]+(b[1]-a[1])*t]};
+  for(let j=0;j<n;j++)for(let i=0;i<n;i++){const a=Z[j][i],b=Z[j][i+1],c=Z[j+1][i+1],d=Z[j+1][i];
+   const pa=P(i,j),pb=P(i+1,j),pc=P(i+1,j+1),pd=P(i,j+1);const e=[];
+   if((a>0)!=(b>0))e.push(lerp(pa,pb,a,b));if((b>0)!=(c>0))e.push(lerp(pb,pc,b,c));if((c>0)!=(d>0))e.push(lerp(pc,pd,c,d));if((d>0)!=(a>0))e.push(lerp(pd,pa,d,a));
+   for(let k=0;k+1<e.length;k+=2){g.moveTo(e[k][0],e[k][1]);g.lineTo(e[k+1][0],e[k+1][1])}}
+  g.stroke();
+  eq='(x² + y² − 1)³ − '+S.cc.toFixed(2)+' x² y³ = 0';
+  note=S.cc==0?'c = 0 leaves (x² + y² − 1)³ = 0, the unit circle':(S.cc==1?'c = 1 is the published heart. At x = 0 the equation reduces to (y² − 1)³ = 0, so the curve meets the y axis at y = 1 and y = −1':'on the y axis the curve still meets x = 0 at y = 1 and y = −1 for every c')
+ }else{
+  const a=[],b=[],N=800;for(let i=0;i<=N;i++){const x=-1+2*i/N,w=Math.pow(Math.abs(x),S.p),s=Math.sqrt(Math.max(0,1-x*x));a.push([x,w+s]);b.push([x,w-s])}
+  line(a,V,'#ff6b81',lw);line(b,V,'#ff6b81',lw);
+  eq='x² + (y − |x|^'+S.p.toFixed(2)+')² = 1';
+  note=Math.abs(S.p-2/3)<0.006?'p = 2/3 gives the published heart, x² + (y − (x²)^(1/3))² = 1: a unit circle with each half lifted by |x|^(2/3). Cleft at (0, 1), bottom tip at (0, −1)':'each half is the unit circle lifted by |x|^p; at x = 0 the curve meets the axis at y = 1 and y = −1 for every p'
+ }
+ $('eq').textContent=eq;$('note').textContent=note;
+}
+$('mode').onchange=()=>{mode=+$('mode').value;mk()};
+$('reset').onclick=()=>{Object.assign(S,DEF);mk()};
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+addEventListener('resize',()=>{sizeC();draw()});
+sizeC();build();
+</script></body></html>
