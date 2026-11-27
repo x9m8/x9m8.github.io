@@ -1,0 +1,59 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: The Collatz Tree | x9m8</title>
+<meta name="description" content="Draw the 3n+1 path of any start number, or grow the whole Collatz tree for every number up to a limit. Each odd step turns one way, each even step the other.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:150px;accent-color:#39d353}
+input[type=number]{width:90px;background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:5px 8px;font:inherit}
+select,button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#7ee787;min-width:3em;display:inline-block}
+#info{font:14px ui-monospace,Menlo,Consolas,monospace;color:#f0883e;overflow-wrap:anywhere}
+.box{flex:1;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+</style></head><body><div id="app">
+<div id="top">
+<label>view <select id="mode"><option value="tree">tree of all paths up to limit</option><option value="one">one start number</option></select></label>
+<label id="lm">limit <input id="lim" type="range" min="50" max="5000" step="50" value="1500"><b class="v" id="lv">1500</b></label>
+<label id="sn" style="display:none">start <input id="st" type="number" min="1" max="999999999" value="27"></label>
+<label>left turn <input id="ta" type="range" min="2" max="30" step="0.5" value="8"><b class="v" id="tav">8.0°</b></label>
+<label>right turn <input id="tb" type="range" min="2" max="30" step="0.5" value="16"><b class="v" id="tbv">16.0°</b></label>
+<button id="fs">Full screen</button>
+</div>
+<div id="info"></div>
+<div class="box"><canvas id="c"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+function path(n){const p=[n];while(n!==1){n=n%2?3*n+1:n/2;p.push(n)}return p}
+function sz(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+function drawPath(p,col,w,A,B,L,fix){ // walk from 1 outward: reverse path, even step (came from doubling) turns by A, odd by B
+ const rev=p.slice().reverse();let x=0,y=0,ang=-Math.PI/2;const pts=[[x,y]];
+ for(let i=1;i<rev.length;i++){ang+=(rev[i]%2===0?1:-1)*(rev[i]%2===0?A:B)*Math.PI/180;x+=Math.cos(ang)*L;y+=Math.sin(ang)*L;pts.push([x,y])}
+ return pts}
+function frame(){
+ const mode=$('mode').value;$('lm').style.display=mode==='tree'?'flex':'none';$('sn').style.display=mode==='one'?'flex':'none';
+ const A=+$('ta').value,B=+$('tb').value;$('tav').textContent=A.toFixed(1)+'°';$('tbv').textContent=B.toFixed(1)+'°';$('lv').textContent=$('lim').value;
+ const W=cv.width,H=cv.height;g.clearRect(0,0,W,H);
+ let sets=[];
+ if(mode==='tree'){const lim=+$('lim').value;for(let n=2;n<=lim;n++)sets.push(path(n));$('info').textContent='Paths for every start from 2 to '+lim+', drawn from 1 outward; shared steps overlap.'}
+ else{let n=Math.max(1,Math.min(999999999,Math.floor(+$('st').value)||1));const p=path(n);sets.push(p);$('info').textContent='start '+n+': '+(p.length-1)+' steps, peak value '+Math.max(...p)+'.'}
+ const all=sets.map(p=>drawPath(p,0,0,A,B,1));let mnx=1e9,mxx=-1e9,mny=1e9,mxy=-1e9;
+ all.forEach(pts=>pts.forEach(q=>{mnx=Math.min(mnx,q[0]);mxx=Math.max(mxx,q[0]);mny=Math.min(mny,q[1]);mxy=Math.max(mxy,q[1])}));
+ const sc=0.92*Math.min(W/((mxx-mnx)||1),H/((mxy-mny)||1)),ox=W/2-((mxx+mnx)/2)*sc,oy=H/2-((mny+mxy)/2)*sc;
+ all.forEach((pts,k)=>{const p=sets[k];g.strokeStyle=mode==='tree'?`hsla(${120+((p[p.length-1]*0+k*7)%80)},70%,${45}%,0.25)`:'#7ee787';g.lineWidth=mode==='tree'?Math.max(1,W/900):Math.max(2,W/400);
+  g.beginPath();pts.forEach((q,i)=>{const X=ox+q[0]*sc,Y=oy+q[1]*sc;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke()});
+ if(mode==='one'){const p=sets[0],pts=all[0];g.fillStyle='#f0883e';pts.forEach((q,i)=>{if(i%1===0&&pts.length<80){g.beginPath();g.arc(ox+q[0]*sc,oy+q[1]*sc,3,0,7);g.fill()}})}
+ g.fillStyle='#fff';const o=all[0][0];g.beginPath();g.arc(ox+o[0]*sc,oy+o[1]*sc,4,0,7);g.fill()}
+let T;function sched(){clearTimeout(T);T=setTimeout(frame,20)}
+for(const id of ['mode','lim','st','ta','tb'])$(id).addEventListener('input',sched);
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+addEventListener('resize',()=>{sz();sched()});sz();
+const q=new URLSearchParams(location.search);if(q.has('s')){$('mode').value='one';$('st').value=q.get('s')}if(q.has('lim'))$('lim').value=q.get('lim');
+frame();
+</script></body></html>

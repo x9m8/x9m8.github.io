@@ -1,0 +1,61 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Sorting on a Circle, With Sound | x9m8</title>
+<meta name="description" content="Numbers sit on a color wheel and a sorting algorithm puts them in order. Compare bubble, insertion, quick and heap sort by count of comparisons and swaps, with a tone for every step.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:140px;accent-color:#e3b341}
+select,button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#e3b341;min-width:3em;display:inline-block}
+#stats{font:15px ui-monospace,Menlo,Consolas,monospace;color:#f0883e}
+.box{flex:1;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+</style></head><body><div id="app">
+<div id="top">
+<label>algorithm <select id="alg"><option value="bubble">bubble sort</option><option value="insertion">insertion sort</option><option value="quick">quick sort</option><option value="heap">heap sort</option></select></label>
+<label>items <input id="n" type="range" min="16" max="256" step="8" value="96"><b class="v" id="nv">96</b></label>
+<label>speed <input id="sp" type="range" min="1" max="200" step="1" value="40"><b class="v" id="spv">40</b></label>
+<label><input id="snd" type="checkbox"> sound</label>
+<button id="go">Shuffle and sort</button><button id="fs">Full screen</button>
+</div>
+<div id="stats"></div>
+<div class="box"><canvas id="c"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let arr=[],ops=[],pos=0,cmp=0,swp=0,hot=[],running=false,ac=null;
+function sz(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+function shuffle(n){arr=Array.from({length:n},(_,i)=>i);for(let i=n-1;i>0;i--){const j=Math.floor(Math.random()*(i+1));[arr[i],arr[j]]=[arr[j],arr[i]]}}
+// each algorithm records operations on a copy: ['c',i,j] compare, ['s',i,j] swap (insertion also uses swaps)
+function record(name,a){a=a.slice();const o=[],n=a.length;const C=(i,j)=>o.push(['c',i,j]),S=(i,j)=>{o.push(['s',i,j]);[a[i],a[j]]=[a[j],a[i]]};
+ if(name==='bubble'){for(let i=0;i<n;i++){let sw=false;for(let j=0;j<n-1-i;j++){C(j,j+1);if(a[j]>a[j+1]){S(j,j+1);sw=true}}if(!sw)break}}
+ else if(name==='insertion'){for(let i=1;i<n;i++){let j=i;while(j>0){C(j-1,j);if(a[j-1]>a[j]){S(j-1,j);j--}else break}}}
+ else if(name==='quick'){const qs=(lo,hi)=>{if(lo>=hi)return;const mid=(lo+hi)>>1;S(mid,hi);let p=lo;for(let i=lo;i<hi;i++){C(i,hi);if(a[i]<a[hi]){if(i!==p)S(i,p);p++}}if(p!==hi)S(p,hi);qs(lo,p-1);qs(p+1,hi)};qs(0,n-1)}
+ else{const sift=(i,m)=>{for(;;){let l=2*i+1,r=l+1,b=i;if(l<m){C(l,b);if(a[l]>a[b])b=l}if(r<m){C(r,b);if(a[r]>a[b])b=r}if(b===i)return;S(i,b);i=b}};
+  for(let i=(n>>1)-1;i>=0;i--)sift(i,n);for(let e=n-1;e>0;e--){S(0,e);sift(0,e)}}
+ return o}
+function tone(v){if(!$('snd').checked)return;ac=ac||new (window.AudioContext||window.webkitAudioContext)();const o=ac.createOscillator(),gn=ac.createGain();o.frequency.value=200+v*14;o.type='triangle';gn.gain.value=0.04;o.connect(gn);gn.connect(ac.destination);o.start();o.stop(ac.currentTime+0.04)}
+function draw(){
+ const W=cv.width,H=cv.height,R=Math.min(W,H)*0.46,cx=W/2,cy=H/2,n=arr.length;g.clearRect(0,0,W,H);
+ for(let i=0;i<n;i++){const th=2*Math.PI*i/n-Math.PI/2,h=360*arr[i]/n,hl=hot.includes(i);
+  const r0=R*0.18,r1=r0+(R-r0)*(0.35+0.65*arr[i]/n);
+  g.strokeStyle=hl?'#fff':`hsl(${h},85%,55%)`;g.lineWidth=Math.max(2,2*Math.PI*R*0.7/n);g.beginPath();g.moveTo(cx+Math.cos(th)*r0,cy+Math.sin(th)*r0);g.lineTo(cx+Math.cos(th)*r1,cy+Math.sin(th)*r1);g.stroke()}
+ $('stats').textContent=$('alg').selectedOptions[0].text+'   n = '+n+'   comparisons '+cmp+'   swaps '+swp}
+function tick(){
+ if(running){const per=Math.max(1,+$('sp').value/8|0);
+  for(let k=0;k<per&&pos<ops.length;k++){const [t,i,j]=ops[pos++];hot=[i,j];if(t==='c')cmp++;else{swp++;[arr[i],arr[j]]=[arr[j],arr[i]]}}
+  tone(arr[hot[1]]*256/arr.length);if(pos>=ops.length){running=false;hot=[]}}
+ draw();setTimeout(()=>requestAnimationFrame(tick),Math.max(0,34-+$('sp').value/6))}
+$('go').onclick=()=>{shuffle(+$('n').value);ops=record($('alg').value,arr);pos=0;cmp=swp=0;hot=[];running=true};
+$('n').oninput=()=>{$('nv').textContent=$('n').value;shuffle(+$('n').value);running=false;ops=[];cmp=swp=0;hot=[]};
+$('sp').oninput=()=>$('spv').textContent=$('sp').value;
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+addEventListener('resize',sz);sz();shuffle(96);
+const q=new URLSearchParams(location.search);if(q.has('alg'))$('alg').value=q.get('alg');
+requestAnimationFrame(tick);if(q.has('go'))$('go').click();
+</script></body></html>

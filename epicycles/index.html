@@ -1,0 +1,90 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Epicycles Draw Anything | x9m8</title>
+<meta name="description" content="Draw a shape and watch rotating circles redraw it. A discrete Fourier transform turns the sketch into epicycles; a slider sets how many circles are kept.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:200px;accent-color:#58a6ff}
+select,button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#79c0ff;min-width:3em;display:inline-block}
+#note{font-size:13px;color:#8b949e}
+.box{flex:1;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block;touch-action:none;cursor:crosshair}
+</style></head><body><div id="app">
+<div id="top">
+<label>shape <select id="shape"><option value="heart">heart</option><option value="star">five-point star</option><option value="note">treble-like loop</option><option value="x9">x9</option></select></label>
+<label>circles kept <input id="n" type="range" min="1" max="200" step="1" value="12"><b class="v" id="nv">12</b></label>
+<label><input id="tr" type="checkbox" checked> show circles</label>
+<button id="clear">Clear and draw</button><button id="play">Pause</button><button id="fs">Full screen</button>
+</div>
+<div id="note">Pick a shape, or press Clear and draw one with the mouse or finger. Slide the circle count down to see the drawing fall apart.</div>
+<div class="box"><canvas id="c"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+let pts=[],coef=[],T=0,playing=true,drawing=false,N=12;
+function resample(p,M){ // arc-length resample closed path to M points
+ const q=p.concat([p[0]]);let L=[0];for(let i=1;i<q.length;i++)L.push(L[i-1]+Math.hypot(q[i][0]-q[i-1][0],q[i][1]-q[i-1][1]));
+ const tot=L[L.length-1]||1,out=[];let j=1;
+ for(let k=0;k<M;k++){const d=tot*k/M;while(j<L.length-1&&L[j]<d)j++;const s=(d-L[j-1])/((L[j]-L[j-1])||1);out.push([q[j-1][0]+(q[j][0]-q[j-1][0])*s,q[j-1][1]+(q[j][1]-q[j-1][1])*s])}
+ return out}
+function dft(p){const M=p.length,out=[];
+ for(let k=-Math.floor(M/2);k<Math.ceil(M/2);k++){let re=0,im=0;
+  for(let n=0;n<M;n++){const a=-2*Math.PI*k*n/M,c=Math.cos(a),s=Math.sin(a);re+=p[n][0]*c-p[n][1]*s;im+=p[n][0]*s+p[n][1]*c}
+  re/=M;im/=M;out.push({k,re,im,amp:Math.hypot(re,im)})}
+ out.sort((a,b)=>b.amp-a.amp);return out}
+const shapes={
+ heart:t=>[16*Math.pow(Math.sin(t),3),13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t)],
+ star:t=>{const k=(t/(2*Math.PI))*10,i=Math.floor(k)%10,f=k-Math.floor(k);const a=j=>{const r=j%2?0.42:1,th=j*Math.PI/5;return[r*Math.sin(th),r*Math.cos(th)]};const A=a(i),B=a(i+1);return[(A[0]+(B[0]-A[0])*f)*10,(A[1]+(B[1]-A[1])*f)*10]},
+ note:t=>[8*Math.sin(t)*(1+0.5*Math.cos(2*t)),8*Math.cos(t)+4*Math.sin(3*t)],
+ x9:null};
+function fromShape(name){
+ let p=[];
+ if(name==='x9'){ // an X made of one closed outline: bow-tie outline
+  p=[[-8,10],[-2,0],[-8,-10],[-4,-10],[0,-3],[4,-10],[8,-10],[2,0],[8,10],[4,10],[0,3],[-4,10]];p=resample(p,512)}
+ else for(let i=0;i<512;i++)p.push(shapes[name](2*Math.PI*i/512));
+ setPath(p)}
+function setPath(p){ // center and scale to [-1,1]
+ let mx=0,my=0;p.forEach(a=>{mx+=a[0];my+=a[1]});mx/=p.length;my/=p.length;
+ let r=0;p.forEach(a=>{r=Math.max(r,Math.abs(a[0]-mx),Math.abs(a[1]-my))});r=r||1;
+ pts=p.map(a=>[(a[0]-mx)/r,-(a[1]-my)/r]);
+ const M=Math.min(pts.length,400);coef=dft(resample(pts,M));
+ $('n').max=Math.min(200,coef.length);T=0;trail=[]}
+let trail=[];
+function size(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+function frame(){
+ const W=cv.width,H=cv.height,S=Math.min(W,H)*0.42,cx=W/2,cy=H/2;
+ g.clearRect(0,0,W,H);
+ if(drawing||(pts.length&&!coef.length)){g.strokeStyle='#8b949e';g.lineWidth=2;g.beginPath();pts.forEach((p,i)=>{const X=cx+p[0]*S,Y=cy+p[1]*S;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke();requestAnimationFrame(frame);return}
+ if(coef.length){
+  const M=Math.min(coef.length,400);
+  g.strokeStyle='#21262d';g.lineWidth=1;g.beginPath();pts.forEach((p,i)=>{const X=cx+p[0]*S,Y=cy+p[1]*S;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.closePath();g.stroke();
+  let x=0,y=0;const showC=$('tr').checked;
+  for(let i=0;i<Math.min(N,coef.length);i++){const c=coef[i],a=2*Math.PI*c.k*T+Math.atan2(c.im,c.re),px=x,py=y;x+=c.amp*Math.cos(a);y+=c.amp*Math.sin(a);
+   if(showC){g.strokeStyle='rgba(88,166,255,.35)';g.lineWidth=1;g.beginPath();g.arc(cx+px*S,cy+py*S,c.amp*S,0,7);g.stroke();
+    g.strokeStyle='rgba(121,192,255,.8)';g.beginPath();g.moveTo(cx+px*S,cy+py*S);g.lineTo(cx+x*S,cy+y*S);g.stroke()}}
+  trail.push([x,y]);if(trail.length>Math.max(60,Math.round(1/0.004)))trail.shift();
+  g.strokeStyle='#ff7b72';g.lineWidth=2.5;g.beginPath();trail.forEach((p,i)=>{const X=cx+p[0]*S,Y=cy+p[1]*S;i?g.lineTo(X,Y):g.moveTo(X,Y)});g.stroke();
+  if(playing){T+=0.004;if(T>=1){T-=1}}
+ }
+ requestAnimationFrame(frame)}
+function pos(e){const r=cv.getBoundingClientRect();return[(e.clientX-r.left)*cv.width/r.width,(e.clientY-r.top)*cv.height/r.height]}
+cv.addEventListener('pointerdown',e=>{if(!drawing)return;cv.setPointerCapture(e.pointerId);cv._d=true;pts=[];coef=[];const p=pos(e),S=Math.min(cv.width,cv.height)*0.42;pts.push([(p[0]-cv.width/2)/S,(p[1]-cv.height/2)/S])});
+cv.addEventListener('pointermove',e=>{if(!drawing||!cv._d)return;const p=pos(e),S=Math.min(cv.width,cv.height)*0.42;pts.push([(p[0]-cv.width/2)/S,(p[1]-cv.height/2)/S])});
+cv.addEventListener('pointerup',()=>{if(!drawing||!cv._d)return;cv._d=false;drawing=false;if(pts.length<8){fromShape($('shape').value);return}
+ const q=pts.map(p=>[p[0],-p[1]]);setPath(q);$('note').textContent='Drawn shape turned into '+coef.length+' circles.'});
+$('clear').onclick=()=>{drawing=true;pts=[];coef=[];trail=[];$('note').textContent='Draw a closed shape with the mouse or finger.'};
+$('shape').onchange=()=>{drawing=false;fromShape($('shape').value);$('note').textContent=''};
+$('n').oninput=()=>{N=+$('n').value;$('nv').textContent=N};
+$('play').onclick=()=>{playing=!playing;$('play').textContent=playing?'Pause':'Play'};
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+addEventListener('resize',size);size();
+const q=new URLSearchParams(location.search);if(q.has('n')){N=Math.max(1,+q.get('n')||12);$('n').value=N;$('nv').textContent=N}
+if(q.has('s')&&shapes.hasOwnProperty(q.get('s')))$('shape').value=q.get('s');
+fromShape($('shape').value);requestAnimationFrame(frame);
+</script></body></html>

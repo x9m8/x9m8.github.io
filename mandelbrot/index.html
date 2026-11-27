@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Mandelbrot and Julia, Linked | x9m8</title>
+<meta name="description" content="Move a point across the Mandelbrot set and watch its Julia set change beside it. Switch to the Burning Ship, Tricorn or Multibrot variations, zoom and pan.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:150px;accent-color:#a371f7}
+select,button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#d2a8ff;min-width:3em;display:inline-block}
+#readout{font:14px ui-monospace,Menlo,Consolas,monospace;color:#f0883e}
+#note{font-size:13px;color:#8b949e}
+#panes{flex:1;min-height:0;display:grid;grid-template-columns:1fr 1fr;gap:8px}
+@media(max-width:700px){#panes{grid-template-columns:1fr;grid-template-rows:1fr 1fr}}
+.p{position:relative;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block;touch-action:none}
+.t{position:absolute;left:8px;top:6px;font-size:12px;color:#8b949e;pointer-events:none;text-shadow:0 0 4px #000}
+</style></head><body><div id="app">
+<div id="top">
+<label>set <select id="kind"><option value="m">Mandelbrot, z² + c</option><option value="d">Multibrot, z^d + c</option><option value="s">Burning Ship</option><option value="t">Tricorn (Mandelbar)</option></select></label>
+<label id="dl">d <input id="d" type="range" min="2" max="8" step="0.05" value="3"><b class="v" id="dv">3.00</b></label>
+<label>iterations <input id="it" type="range" min="40" max="600" step="10" value="200"><b class="v" id="iv">200</b></label>
+<label>colors <select id="pal"><option value="0">fire</option><option value="1">ice</option><option value="2">violet</option><option value="3">gray</option></select></label>
+<button id="reset">Reset view</button><button id="fs">Full screen</button>
+</div>
+<div id="readout"></div>
+<div id="note">Left: the parameter plane. Drag the white marker (or tap anywhere) to choose c; scroll to zoom, right-drag or two-finger drag to pan. Right: the Julia set for that c, using the same rule.</div>
+<div id="panes"><div class="p"><canvas id="a"></canvas><div class="t">parameter plane</div></div><div class="p"><canvas id="b"></canvas><div class="t">Julia set for c</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),A=$('a'),B=$('b'),ga=A.getContext('2d'),gb=B.getContext('2d');
+let kind='m',D=3,IT=200,pal=0;
+const home={m:{cx:-0.6,cy:0,w:3.4},d:{cx:0,cy:0,w:3.2},s:{cx:-0.5,cy:-0.5,w:3.6},t:{cx:-0.2,cy:0,w:3.6}};
+let V={cx:-0.6,cy:0,w:3.4},J={cx:0,cy:0,w:3.2},C={x:-0.745,y:0.113};
+function step(x,y,cr,ci){ // one iteration of the chosen rule: returns [x',y']
+ if(kind==='m'){return[x*x-y*y+cr,2*x*y+ci]}
+ if(kind==='s'){const ax=Math.abs(x),ay=Math.abs(y);return[ax*ax-ay*ay+cr,2*ax*ay+ci]}
+ if(kind==='t'){return[x*x-y*y+cr,-2*x*y+ci]}
+ const r=Math.hypot(x,y),th=Math.atan2(y,x),p=Math.pow(r,D);return[p*Math.cos(D*th)+cr,p*Math.sin(D*th)+ci]}
+function esc(x,y,cr,ci){let n=0,zx=x,zy=y;
+ if(kind==='m'||kind==='t'){let a=zx,b=zy;for(;n<IT;n++){const a2=a*a,b2=b*b;if(a2+b2>256)break;const nb=(kind==='m'?2:-2)*a*b+ci;a=a2-b2+cr;b=nb}
+  if(n===IT)return -1;const m=a*a+b*b;return n+1-Math.log(Math.log(m)/2)/Math.LN2}
+ for(;n<IT;n++){const s=step(zx,zy,cr,ci);zx=s[0];zy=s[1];if(zx*zx+zy*zy>256)break}
+ if(n===IT)return -1;const m=zx*zx+zy*zy;return n+1-Math.log(Math.log(m)/2)/Math.log(kind==='d'?Math.max(D,1.01):2)}
+const PALS=[
+ t=>[Math.min(255,60+400*t),Math.min(255,20+300*t*t),20],
+ t=>[20+160*t*t,80+170*t,Math.min(255,140+250*t)],
+ t=>[90+150*t,30+70*t*t,Math.min(255,110+200*t)],
+ t=>{const v=Math.min(255,30+240*t);return[v,v,v]}];
+function colorOf(v){if(v<0)return[0,0,0];const t=(Math.sin(v*0.12)*0.5+0.5)*0.7+0.3*Math.min(1,v/60);return PALS[pal](t)}
+function render(cv,g,view,mode){
+ const w=cv.width,h=cv.height,img=g.createImageData(w,h),d=img.data,s=view.w/w;
+ for(let j=0;j<h;j++){const y=view.cy+(j-h/2)*s;for(let i=0;i<w;i++){const x=view.cx+(i-w/2)*s;
+  const v=mode==='m'?esc(0,0,x,y):esc(x,y,C.x,C.y);const c=colorOf(v),k=4*(j*w+i);d[k]=c[0];d[k+1]=c[1];d[k+2]=c[2];d[k+3]=255}}
+ g.putImageData(img,0,0)}
+function size(){for(const cv of [A,B]){const r=cv.getBoundingClientRect(),q=Math.min(1,520/Math.max(r.width,r.height)*1.0);cv.width=Math.max(120,Math.round(r.width*q));cv.height=Math.max(120,Math.round(r.height*q))}}
+let dirtyA=true,dirtyB=true;
+function marker(){ // draw c marker on A after render
+ const w=A.width,h=A.height,s=V.w/w,X=(C.x-V.cx)/s+w/2,Y=(C.y-V.cy)/s+h/2;
+ ga.strokeStyle='#fff';ga.lineWidth=2;ga.beginPath();ga.arc(X,Y,7,0,7);ga.moveTo(X-12,Y);ga.lineTo(X+12,Y);ga.moveTo(X,Y-12);ga.lineTo(X,Y+12);ga.stroke()}
+function readout(){$('readout').textContent='c = '+C.x.toFixed(5)+(C.y<0?' − ':' + ')+Math.abs(C.y).toFixed(5)+'i   zoom ×'+(home[kind].w/V.w).toFixed(1)}
+let cache=null;
+function loop(){
+ if(dirtyA){render(A,ga,V,'m');cache=ga.getImageData(0,0,A.width,A.height);dirtyA=false;marker();dirtyB=true}
+ else if(cache&&dirtyB){ga.putImageData(cache,0,0);marker()}
+ if(dirtyB){render(B,gb,J,'j');dirtyB=false;readout()}
+ requestAnimationFrame(loop)}
+function setC(e){const r=A.getBoundingClientRect(),w=A.width,s=V.w/w;
+ C.x=V.cx+((e.clientX-r.left)*w/r.width-w/2)*s;C.y=V.cy+((e.clientY-r.top)*A.height/r.height-A.height/2)*s;dirtyB=true}
+let drag=null;
+A.addEventListener('contextmenu',e=>e.preventDefault());
+A.addEventListener('pointerdown',e=>{A.setPointerCapture(e.pointerId);if(e.button===2||e.shiftKey){drag={x:e.clientX,y:e.clientY,V:{...V}}}else{drag='c';setC(e)}});
+A.addEventListener('pointermove',e=>{if(drag==='c')setC(e);else if(drag){const r=A.getBoundingClientRect(),s=V.w/r.width;V.cx=drag.V.cx-(e.clientX-drag.x)*s;V.cy=drag.V.cy-(e.clientY-drag.y)*s*(A.width/A.height)*(r.height/r.width);dirtyA=true}});
+A.addEventListener('pointerup',()=>drag=null);
+A.addEventListener('wheel',e=>{e.preventDefault();const r=A.getBoundingClientRect(),f=e.deltaY<0?0.8:1.25,w=A.width,h=A.height,s=V.w/w;
+ const mx=V.cx+((e.clientX-r.left)*w/r.width-w/2)*s,my=V.cy+((e.clientY-r.top)*h/r.height-h/2)*s;
+ V.cx=mx+(V.cx-mx)*f;V.cy=my+(V.cy-my)*f;V.w*=f;dirtyA=true},{passive:false});
+B.addEventListener('wheel',e=>{e.preventDefault();J.w*=e.deltaY<0?0.8:1.25;dirtyB=true},{passive:false});
+function mode(k){kind=k;V={...home[k]};J={cx:0,cy:0,w:k==='s'?3.6:3.2};$('dl').style.display=k==='d'?'flex':'none';
+ if(k==='m'){C={x:-0.745,y:0.113}}else if(k==='d'){C={x:0.4,y:0.3}}else if(k==='s'){C={x:-1.76,y:-0.03}}else{C={x:-0.5,y:0.5}}
+ dirtyA=dirtyB=true}
+$('kind').onchange=()=>mode($('kind').value);
+$('d').oninput=()=>{D=+$('d').value;$('dv').textContent=D.toFixed(2);dirtyA=true};
+$('it').oninput=()=>{IT=+$('it').value;$('iv').textContent=IT;dirtyA=true};
+$('pal').onchange=()=>{pal=+$('pal').value;dirtyA=true};
+$('reset').onclick=()=>mode(kind);
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+addEventListener('resize',()=>{size();dirtyA=true});
+const q=new URLSearchParams(location.search);
+size();mode(q.get('k')&&['m','d','s','t'].includes(q.get('k'))?q.get('k'):'m');$('kind').value=kind;
+if(q.has('cr')&&q.has('ci')){C={x:+q.get('cr'),y:+q.get('ci')}}
+if(q.has('d')){D=+q.get('d');$('d').value=D;$('dv').textContent=D.toFixed(2)}
+requestAnimationFrame(loop);
+</script></body></html>
