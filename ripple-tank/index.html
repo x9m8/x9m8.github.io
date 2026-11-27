@@ -1,0 +1,122 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Ripple Tank – x9m8</title>
+<style>
+  :root{--bg:#0b0c0f;--line:#2a2e37;--ink:#ece6d8;--mut:#9a9486;--brass:#c9a24d;--brass2:#7a5f26}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 30% 0%,#1a1c22,#08090b 70%);color:var(--ink);font:15px/1.45 Georgia,"Times New Roman",serif}
+  .app{max-width:1100px;margin:0 auto;padding:14px;display:grid;gap:14px}
+  .frame{padding:10px;border-radius:16px;background:linear-gradient(145deg,#e6c675,#8a6c2b 45%,#4b3913);box-shadow:0 20px 60px #000c}
+  .stage{border-radius:8px;overflow:hidden;background:#05080a;aspect-ratio:1000/700;box-shadow:inset 0 0 60px #000;touch-action:none;cursor:crosshair;position:relative}
+  canvas{display:block;width:100%;height:100%}
+  .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;background:linear-gradient(180deg,#171a20,#101216);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h1{font-size:1.25rem;margin:0;color:#f4e9cf}
+  .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .sub{margin:2px 0 0;color:var(--mut);font-size:.88rem;max-width:720px}
+  label{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut);margin-bottom:2px}
+  input[type=range]{width:100%;accent-color:var(--brass)}
+  button{font:inherit;font-size:.88rem;color:var(--ink);background:#1b1e25;border:1px solid var(--line);border-radius:9px;padding:8px 11px;cursor:pointer}
+  button:hover{border-color:var(--brass)}button[aria-pressed=true]{background:var(--brass2);border-color:var(--brass);color:#fff}
+  button:focus-visible,input:focus-visible{outline:2px solid #e8c875;outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .note{font-size:.78rem;color:var(--mut)}
+  .stat{font-variant-numeric:tabular-nums;color:var(--brass)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head"><div><h1>Ripple Tank</h1><p class="sub">A shallow tank of dark water, a vibrating dipper and a few obstacles. Tap the water to drop a ripple, or choose a setup and watch reflection, diffraction, refraction and the Doppler shift appear.</p></div>
+    <button id="fs" type="button" aria-pressed="false">⛶ Full screen</button></div>
+  <div class="frame"><div class="stage" id="stage"><canvas id="c" width="1000" height="700"></canvas></div></div>
+  <div class="bar">
+    <div class="row" id="pre"></div>
+    <div><label for="pa"><span id="pal">Parameter</span><span class="stat" id="pav"></span></label><input id="pa" type="range" min="0" max="100" value="50"></div>
+    <div><label for="fr"><span>Dipper frequency</span><span class="stat" id="frv"></span></label><input id="fr" type="range" min="0.1" max="0.45" step="0.01" value="0.22"></div>
+    <div><label for="dm"><span>Damping</span><span class="stat" id="dmv"></span></label><input id="dm" type="range" min="0" max="0.01" step="0.0005" value="0.002"></div>
+    <div class="row"><button id="play" type="button" aria-pressed="true">Pause</button><button id="clr" type="button">Calm water</button></div>
+    <div class="note" id="info"></div>
+  </div>
+  <div class="note">A simple finite-difference model of the 2D wave equation on a 300 × 210 grid. The shallow region in the lens setup slows the waves, as a shallower real tank does. The edges absorb waves. Units are grid cells and time steps, not metres and seconds.</div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var NX=300,NY=210,N=NX*NY,cv=$("c"),x=cv.getContext("2d");
+var off=document.createElement("canvas");off.width=NX;off.height=NY;var ox=off.getContext("2d"),img=ox.createImageData(NX,NY),px=img.data;
+var u=new Float32Array(N),v=new Float32Array(N),c2=new Float32Array(N),solid=new Uint8Array(N),damp=new Float32Array(N),tint=new Uint8Array(N);
+var C2=0.2;
+var st={scene:"two",par:50,w:0.22,g:0.002,play:true,t:0,src:[],line:null,mv:null};
+var SC={drop:{n:"Drop",pl:"—",mn:0,mx:0,df:0},two:{n:"Two dippers",pl:"Dipper spacing (cells)",mn:10,mx:110,df:50},slit:{n:"Slit",pl:"Slit width (cells)",mn:6,mx:90,df:30},lens:{n:"Lens",pl:"Shallow-water speed (% of deep)",mn:40,mx:90,df:55},move:{n:"Moving dipper",pl:"Dipper speed (% of wave speed)",mn:0,mx:200,df:60}};
+function clr(){u.fill(0);v.fill(0);st.t=0;}
+function setup(){
+  solid.fill(0);tint.fill(0);for(var i=0;i<N;i++)c2[i]=C2;st.src=[];st.line=null;st.mv=null;
+  var par=st.par,cx=NX/2,cy=NY/2;
+  if(st.scene==="two"){st.src.push({x:Math.round(cx),y:Math.round(cy-par/2)},{x:Math.round(cx),y:Math.round(cy+par/2)});}
+  if(st.scene==="slit"){st.line={x:30,y0:16,y1:NY-16};var bx=112,half=par/2;for(var y=0;y<NY;y++){if(Math.abs(y-cy)>half){for(var k=0;k<4;k++)solid[y*NX+bx+k]=1;}}}
+  if(st.scene==="lens"){st.line={x:30,y0:16,y1:NY-16};var f=par/100;for(var y=0;y<NY;y++)for(var xx=0;xx<NX;xx++){var dx=(xx-175)/38,dy=(y-cy)/85;if(dx*dx+dy*dy<1){c2[y*NX+xx]=C2*f*f;tint[y*NX+xx]=1;}}}
+  if(st.scene==="move"){st.mv={x:34,y:cy,v:par/100*Math.sqrt(C2)};}
+  for(var j=0;j<NY;j++)for(var i2=0;i2<NX;i2++){var e=Math.min(i2,NX-1-i2,j,NY-1-j),s=e<18?Math.pow((18-e)/18,2)*0.12:0;damp[j*NX+i2]=s;}
+  clr();ui();
+}
+function bump(gx,gy,a){for(var j=-4;j<=4;j++)for(var i=-4;i<=4;i++){var X=gx+i,Y=gy+j;if(X<1||Y<1||X>=NX-1||Y>=NY-1)continue;var d=(i*i+j*j)/6;u[Y*NX+X]+=a*Math.exp(-d);}}
+function step(){
+  var w=st.w,t=st.t,g=st.g,s=Math.sin(w*t);
+  for(var j=1;j<NY-1;j++){var r=j*NX;for(var i=1;i<NX-1;i++){var k=r+i;if(solid[k]){v[k]=0;u[k]=0;continue;}
+    var lap=u[k-1]+u[k+1]+u[k-NX]+u[k+NX]-4*u[k];var gg=g+damp[k];v[k]=u[k]+(1-gg)*(u[k]-v[k])+c2[k]*lap;}}
+  var tmp=u;u=v;v=tmp;
+  // sources (after update)
+  for(var q=0;q<st.src.length;q++){var p=st.src[q];u[p.y*NX+p.x]+=0.6*s;}
+  if(st.line){var ln=st.line;for(var y=ln.y0;y<ln.y1;y++)u[y*NX+ln.x]+=0.07*s;}
+  if(st.mv){var m=st.mv;m.x+=m.v;if(m.x>NX-26)m.x=34;var ix=Math.round(m.x),iy=Math.round(m.y);for(var b=-1;b<=1;b++)for(var a=-1;a<=1;a++)u[(iy+b)*NX+ix+a]+=0.3*s*(a===0&&b===0?1:0.4);}
+  st.t++;
+}
+function render(){
+  for(var j=0;j<NY;j++){for(var i=0;i<NX;i++){var k=j*NX+i,o=k*4;
+    if(solid[k]){px[o]=176;px[o+1]=140;px[o+2]=62;px[o+3]=255;continue;}
+    var h=u[k],sx=0,sy=0;if(i>0&&i<NX-1&&j>0&&j<NY-1){sx=u[k+1]-u[k-1];sy=u[k+NX]-u[k-NX];}
+    var val=h*2.2+(sx*0.9+sy*0.7)*1.2,p=val>0?Math.min(1,val):0,n=val<0?Math.min(1,-val):0,tn=tint[k];
+    px[o]=Math.min(255,9+tn*5+p*205+n*6);px[o+1]=Math.min(255,19+tn*10+p*165+n*34);px[o+2]=Math.min(255,27+tn*12+p*92+n*52);px[o+3]=255;}}
+  ox.putImageData(img,0,0);x.imageSmoothingEnabled=true;x.imageSmoothingQuality="high";x.drawImage(off,0,0,1000,700);
+  if(st.mv){var sx2=st.mv.x*1000/NX,sy2=st.mv.y*700/NY;x.fillStyle="#f6e3a8";x.strokeStyle="#7a5f26";x.lineWidth=2;x.beginPath();x.arc(sx2,sy2,7,0,6.283);x.fill();x.stroke();}
+  for(var q=0;q<st.src.length;q++){var p=st.src[q];x.fillStyle="#f6e3a8";x.strokeStyle="#7a5f26";x.lineWidth=2;x.beginPath();x.arc(p.x*1000/NX,p.y*700/NY,6,0,6.283);x.fill();x.stroke();}
+  if(st.line){x.fillStyle="#c9a24d";x.fillRect(st.line.x*1000/NX-3,st.line.y0*700/NY,6,(st.line.y1-st.line.y0)*700/NY);}
+}
+var spf=2;
+function frame(){if(st.play){for(var i=0;i<spf;i++)step();}render();requestAnimationFrame(frame);}
+function ui(){var S=SC[st.scene];$("pal").textContent=S.pl;$("pa").min=S.mn;$("pa").max=S.mx;$("pa").value=st.par;$("pa").disabled=st.scene==="drop";$("pav").textContent=st.scene==="drop"?"":st.par;
+  var lam=2*Math.PI*Math.sqrt(C2)/st.w;$("frv").textContent=st.w.toFixed(2);$("dmv").textContent=st.g.toFixed(4);
+  var pb=document.querySelectorAll("#pre button");for(var i=0;i<pb.length;i++)pb[i].setAttribute("aria-pressed",pb[i].getAttribute("data-k")===st.scene);
+  var info="Wavelength about "+lam.toFixed(1)+" cells, "+(lam/NX*100).toFixed(1)+"% of the tank width. ";
+  if(st.scene==="drop")info+="Tap or drag across the water to make ripples.";
+  if(st.scene==="two")info+="Two sources in step give lines of calm water and lines of strong waves.";
+  if(st.scene==="slit")info+="A gap near one wavelength wide spreads the wave into a fan; a wide gap lets most of it pass straight.";
+  if(st.scene==="lens")info+="Waves slow in the shallow oval, so the wavelength shortens there and the wave fronts bend toward a focus.";
+  if(st.scene==="move")info+="Ahead of the dipper the wavelength shortens; behind it, it lengthens. At full wave speed the fronts pile up into a line.";
+  $("info").textContent=info;
+  try{history.replaceState(null,"","?s="+st.scene+"&p="+st.par+"&f="+st.w);}catch(e){}}
+var pr=$("pre");Object.keys(SC).forEach(function(k){var b=document.createElement("button");b.type="button";b.setAttribute("data-k",k);b.textContent=SC[k].n;b.onclick=function(){st.scene=k;st.par=SC[k].df;setup();};pr.appendChild(b);});
+$("pa").oninput=function(){st.par=+this.value;setup();};
+$("fr").oninput=function(){st.w=+this.value;ui();};
+$("dm").oninput=function(){st.g=+this.value;ui();};
+$("play").onclick=function(){st.play=!st.play;this.setAttribute("aria-pressed",st.play);this.textContent=st.play?"Pause":"Play";};
+$("clr").onclick=function(){clr();};
+var stage=$("stage"),down=false;
+function gp(e){var r=cv.getBoundingClientRect();return [Math.round((e.clientX-r.left)*NX/r.width),Math.round((e.clientY-r.top)*NY/r.height)];}
+stage.addEventListener("pointerdown",function(e){down=true;var p=gp(e);bump(p[0],p[1],1.4);try{stage.setPointerCapture(e.pointerId);}catch(_){}});
+stage.addEventListener("pointermove",function(e){if(!down)return;var p=gp(e);bump(p[0],p[1],0.5);});
+stage.addEventListener("pointerup",function(){down=false;});
+var fsb=$("fs");function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function syncFs(){var on=isFull();fsb.textContent=on?"✕ Exit full screen":"⛶ Full screen";fsb.setAttribute("aria-pressed",on);}
+fsb.onclick=function(){var el=document.documentElement;if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq){window.open(location.href,"_blank","noopener");return;}
+  var r=rq.call(el);if(r&&r.catch)r.catch(function(){window.open(location.href,"_blank","noopener");});};
+document.addEventListener("fullscreenchange",syncFs);document.addEventListener("webkitfullscreenchange",syncFs);
+try{var q=new URLSearchParams(location.search),s0=q.get("s");if(s0&&SC[s0]){st.scene=s0;}st.par=SC[st.scene].df;var P0=q.get("p");if(P0!==null&&+P0>=SC[st.scene].mn&&+P0<=SC[st.scene].mx)st.par=+P0;var F0=+q.get("f");if(F0>=0.1&&F0<=0.45){st.w=F0;$("fr").value=F0;}}catch(e){}
+setup();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
