@@ -1,0 +1,81 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: When a Matrix Loses Rank | x9m8</title>
+<meta name="description" content="Drag a 2×2 matrix and watch the unit circle become an ellipse. Shrink the smaller singular value to zero and the ellipse collapses onto a line: rank 2 becomes rank 1.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 14px;align-items:center}
+label{display:flex;align-items:center;gap:6px;white-space:nowrap}
+input[type=range]{width:120px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:3em;display:inline-block}
+#read{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+.box{flex:1;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+</style></head><body><div id="app">
+<div id="top">
+<label>a <input data-k="a" type="range" min="-3" max="3" step="0.05"><b class="v"></b></label>
+<label>b <input data-k="b" type="range" min="-3" max="3" step="0.05"><b class="v"></b></label>
+<label>c <input data-k="c" type="range" min="-3" max="3" step="0.05"><b class="v"></b></label>
+<label>d <input data-k="d" type="range" min="-3" max="3" step="0.05"><b class="v"></b></label>
+<label style="color:#ffa657">collapse <input data-k="t" type="range" min="0" max="1" step="0.005" style="accent-color:#ffa657;width:170px"><b class="v" style="color:#ffa657"></b></label>
+<button id="play">Collapse</button><button id="p1">Rank 1 example</button><button id="p0">Reset</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div class="box"><canvas id="c"></canvas></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),cv=$('c'),g=cv.getContext('2d');
+const DEF={a:2,b:1,c:-0.5,d:1.5,t:0};const S=Object.assign({},DEF);
+const ins=[...document.querySelectorAll('input[data-k]')];
+function dec(M){const [a,b,c,d]=M;const E=(a+d)/2,F=(a-d)/2,G=(c+b)/2,H=(c-b)/2;
+ const Q=Math.hypot(E,H),R=Math.hypot(F,G),a1=Math.atan2(G,F),a2=Math.atan2(H,E);
+ return {sx:Q+R,sy:Q-R,beta:(a2+a1)/2,gam:(a2-a1)/2}}
+function rot(t){return [[Math.cos(t),-Math.sin(t)],[Math.sin(t),Math.cos(t)]]}
+function mul(A,B){return [[A[0][0]*B[0][0]+A[0][1]*B[1][0],A[0][0]*B[0][1]+A[0][1]*B[1][1]],[A[1][0]*B[0][0]+A[1][1]*B[1][0],A[1][0]*B[0][1]+A[1][1]*B[1][1]]]}
+function cur(){const D=dec([S.a,S.b,S.c,S.d]);const sy=(1-S.t)*D.sy;
+ const Rb=rot(D.beta),Rg=rot(D.gam);const M=mul(mul(Rb,[[D.sx,0],[0,sy]]),Rg);return {D,sy,M,Rb,Rg}}
+function sync(){ins.forEach(i=>{i.value=S[i.dataset.k];i.parentNode.querySelector('b').textContent=(+S[i.dataset.k]).toFixed(i.dataset.k=='t'?3:2)});draw()}
+ins.forEach(i=>i.oninput=()=>{S[i.dataset.k]=+i.value;if(anim){anim=false;$('play').textContent='Collapse'}sync()});
+let anim=false,dir=1,last=0;
+$('play').onclick=()=>{if(anim){anim=false;$('play').textContent='Collapse';return}anim=true;dir=S.t>=1?-1:1;$('play').textContent='Pause';last=performance.now();requestAnimationFrame(loop)};
+function loop(ts){if(!anim)return;const dt=(ts-last)/1000;last=ts;S.t=Math.min(1,Math.max(0,S.t+dir*dt/4));if(S.t>=1||S.t<=0){anim=false;$('play').textContent=S.t>=1?'Expand':'Collapse'}sync();if(anim)requestAnimationFrame(loop)}
+$('p1').onclick=()=>{Object.assign(S,{a:1,b:2,c:2,d:4,t:0});sync()};
+$('p0').onclick=()=>{Object.assign(S,DEF);sync()};
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+function sizeC(){const r=cv.getBoundingClientRect(),d=devicePixelRatio||1;cv.width=Math.round(r.width*d);cv.height=Math.round(r.height*d)}
+function draw(){
+ const {D,sy,M}=cur();const W=cv.width,H=cv.height,cx=W/2,cy=H/2;
+ const smax=Math.max(1.2,Math.abs(D.sx)*1.15);const s=Math.min(W,H)/2/Math.max(smax,2.2)*0.92;
+ const P=(x,y)=>[cx+x*s,cy-y*s];const T=(x,y)=>P(M[0][0]*x+M[0][1]*y,M[1][0]*x+M[1][1]*y);
+ g.clearRect(0,0,W,H);
+ g.strokeStyle='#161b22';g.lineWidth=1;g.beginPath();for(let k=-14;k<=14;k++){let p=P(k,-14),q=P(k,14);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);p=P(-14,k);q=P(14,k);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1])}g.stroke();
+ g.strokeStyle='#30363d';g.beginPath();let p=P(-14,0),q=P(14,0);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);p=P(0,-14);q=P(0,14);g.moveTo(p[0],p[1]);g.lineTo(q[0],q[1]);g.stroke();
+ // input unit circle
+ g.strokeStyle='#484f58';g.setLineDash([5,5]);g.lineWidth=1.5;g.beginPath();for(let i=0;i<=120;i++){const t=i/120*2*Math.PI,pt=P(Math.cos(t),Math.sin(t));i?g.lineTo(pt[0],pt[1]):g.moveTo(pt[0],pt[1])}g.stroke();g.setLineDash([]);
+ // image of unit square
+ g.strokeStyle='#58a6ff';g.lineWidth=2;g.fillStyle='rgba(88,166,255,.08)';g.beginPath();[[-1,-1],[1,-1],[1,1],[-1,1]].forEach((v,i)=>{const pt=T(v[0],v[1]);i?g.lineTo(pt[0],pt[1]):g.moveTo(pt[0],pt[1])});g.closePath();g.fill();g.stroke();
+ // image of circle
+ const lw=Math.max(3,W/320);g.strokeStyle='#ff7b72';g.lineWidth=lw;g.fillStyle='rgba(255,123,114,.12)';g.beginPath();for(let i=0;i<=240;i++){const t=i/240*2*Math.PI,pt=T(Math.cos(t),Math.sin(t));i?g.lineTo(pt[0],pt[1]):g.moveTo(pt[0],pt[1])}g.fill();g.stroke();
+ // singular axes: M v_i = s_i u_i with u1 = Rb e1, u2=Rb e2
+ const u1=[Math.cos(D.beta),Math.sin(D.beta)],u2=[-Math.sin(D.beta),Math.cos(D.beta)];
+ g.lineWidth=2.5;g.strokeStyle='#e3b341';let a=P(0,0),b=P(u1[0]*D.sx,u1[1]*D.sx);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+ g.strokeStyle='#3fb950';b=P(u2[0]*sy,u2[1]*sy);g.beginPath();g.moveTo(a[0],a[1]);g.lineTo(b[0],b[1]);g.stroke();
+ g.font='13px system-ui';g.fillStyle='#e3b341';const l1=P(u1[0]*D.sx,u1[1]*D.sx);g.fillText('σ₁',l1[0]+8,l1[1]-8);
+ g.fillStyle='#3fb950';const l2=P(u2[0]*sy,u2[1]*sy);if(Math.abs(sy)>0.15)g.fillText('σ₂',l2[0]+8,l2[1]-8);
+ const sig2=Math.abs(sy),det=M[0][0]*M[1][1]-M[0][1]*M[1][0];
+ const rank=sig2>1e-9?2:(D.sx>1e-9?1:0);
+ $('read').innerHTML='<span>matrix now <b>['+M[0][0].toFixed(2)+' '+M[0][1].toFixed(2)+'; '+M[1][0].toFixed(2)+' '+M[1][1].toFixed(2)+']</b></span>'+
+ '<span>σ₁ <b>'+D.sx.toFixed(3)+'</b></span><span>σ₂ <b>'+sig2.toFixed(3)+'</b></span><span>det <b>'+det.toFixed(3)+'</b></span><span>rank <b>'+rank+'</b></span>'+
+ '<span>σ₁/σ₂ <b>'+(sig2>1e-9?(D.sx/sig2).toFixed(2):'∞')+'</b></span>'+
+ '<span style="color:#8b949e">distance to nearest rank-1 matrix (spectral norm) = σ₂ = '+sig2.toFixed(3)+'</span>';
+ window.__state={sx:D.sx,sy:sig2,det,rank,M};
+}
+addEventListener('resize',()=>{sizeC();draw()});
+const q=new URLSearchParams(location.search);for(const k in DEF)if(q.has(k)&&isFinite(+q.get(k)))S[k]=+q.get(k);
+sizeC();sync();
+</script></body></html>
