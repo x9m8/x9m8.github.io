@@ -1,0 +1,121 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Galton Board – x9m8</title>
+<style>
+  :root{--bg:#0b0c0f;--line:#2a2e37;--ink:#ece6d8;--mut:#9a9486;--brass:#c9a24d;--brass2:#7a5f26}
+  *{box-sizing:border-box}
+  html,body{margin:0;min-height:100%;background:radial-gradient(ellipse at 30% 0%,#1a1c22,#08090b 70%);color:var(--ink);font:15px/1.45 Georgia,"Times New Roman",serif}
+  .app{max-width:1100px;margin:0 auto;padding:14px;display:grid;gap:14px}
+  .frame{padding:12px;border-radius:16px;background:linear-gradient(145deg,#6b4a2b,#3b2815 50%,#1f140a);box-shadow:0 20px 60px #000c,inset 0 0 0 1px #ffffff14}
+  .stage{border-radius:8px;overflow:hidden;background:#0a0907;aspect-ratio:1000/700;box-shadow:inset 0 0 40px #000}
+  canvas{display:block;width:100%;height:100%}
+  .bar{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;background:linear-gradient(180deg,#171a20,#101216);border:1px solid var(--line);border-radius:14px;padding:14px}
+  h1{font-size:1.25rem;margin:0;color:#f4e9cf}
+  .head{display:flex;justify-content:space-between;gap:10px;align-items:flex-start;flex-wrap:wrap}
+  .sub{margin:2px 0 0;color:var(--mut);font-size:.88rem;max-width:720px}
+  label{display:flex;justify-content:space-between;font-size:.82rem;color:var(--mut);margin-bottom:2px}
+  input[type=range]{width:100%;accent-color:var(--brass)}
+  button{font:inherit;font-size:.88rem;color:var(--ink);background:#1b1e25;border:1px solid var(--line);border-radius:9px;padding:8px 11px;cursor:pointer}
+  button:hover{border-color:var(--brass)}button[aria-pressed=true]{background:var(--brass2);border-color:var(--brass);color:#fff}
+  button:focus-visible,input:focus-visible{outline:2px solid #e8c875;outline-offset:2px}
+  .row{display:flex;gap:8px;flex-wrap:wrap;align-items:center}
+  .note{font-size:.78rem;color:var(--mut)}
+  .stat{font-variant-numeric:tabular-nums;color:var(--brass)}
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="head"><div><h1>Galton Board</h1><p class="sub">Each ball meets a peg on every row and bounces left or right. No single path can be predicted, yet thousands of balls pile up into the same bell-shaped curve.</p></div>
+    <button id="fs" type="button" aria-pressed="false">⛶ Full screen</button></div>
+  <div class="frame"><div class="stage"><canvas id="c" width="1000" height="700"></canvas></div></div>
+  <div class="bar">
+    <div><label for="rw"><span>Rows of pegs</span><span class="stat" id="rwv"></span></label><input id="rw" type="range" min="4" max="14" value="10"></div>
+    <div><label for="pb"><span>Chance of bouncing right</span><span class="stat" id="pbv"></span></label><input id="pb" type="range" min="0.1" max="0.9" step="0.05" value="0.5"></div>
+    <div><label for="rt"><span>Drop rate (balls per second)</span><span class="stat" id="rtv"></span></label><input id="rt" type="range" min="1" max="40" value="8"></div>
+    <div class="row"><button id="play" type="button" aria-pressed="true">Pause</button><button id="b100" type="button">Drop 100</button><button id="rs" type="button">Clear</button><button id="cv" type="button" aria-pressed="true">Bell curve on</button></div>
+    <div class="note" id="info"></div>
+  </div>
+  <div class="note">Ideal board: every bounce is an independent left-or-right choice. The dotted line is the exact binomial expectation for the same number of balls, and the stats compare the pile with theory. Real boards have friction and imperfect pegs.</div>
+</div>
+<script>
+(function(){
+var $=function(i){return document.getElementById(i);};
+var cv=$("c"),x=cv.getContext("2d"),W=1000,H=700;
+var st={rows:10,p:0.5,rate:8,play:true,curve:true};
+var counts=[],balls=[],acc=0,total=0,L={},last=performance.now();
+function layout(){var n=st.rows;L.dx=Math.min(56,860/(n+1));L.dy=Math.min(L.dx*0.86,320/n);L.r=Math.min(L.dx,L.dy)*0.30;L.cx=W/2;L.y0=118;
+  L.yl=L.y0+(n-1)*L.dy;L.yb=L.yl+L.dy*0.9+14;L.floor=H-34;L.bh=L.floor-L.yb-8;
+  L.px=function(r,k){return L.cx+(k-r/2)*L.dx;};L.py=function(r){return L.y0+r*L.dy;};}
+function reset(){counts=[];for(var i=0;i<=st.rows;i++)counts.push(0);balls=[];total=0;layout();ui();}
+function unit(){var m=1;for(var i=0;i<counts.length;i++)if(counts[i]>m)m=counts[i];
+  var ex=expect(),e=0;for(i=0;i<ex.length;i++)if(ex[i]>e)e=ex[i];m=Math.max(m,st.curve?e:0,1);return Math.min(L.r*0.9,(L.bh-6)/m);}
+function expect(){var n=st.rows,a=[],c=1;for(var k=0;k<=n;k++){if(k>0)c=c*(n-k+1)/k;a.push(total*c*Math.pow(st.p,k)*Math.pow(1-st.p,n-k));}return a;}
+function spawn(){if(balls.length>180)return;var k=0,path=[];for(var r=0;r<st.rows;r++){if(Math.random()<st.p)k++;path.push(k);}
+  balls.push({r:-1,u:0,path:path,k0:0,fin:false,x:L.cx,y:L.y0-70,j:(Math.random()-0.5)*L.r*0.2});}
+function pos(b){ // current segment endpoints
+  var rows=st.rows,r=b.r,x0,y0,x1,y1;
+  if(r<0){x0=L.cx;y0=L.y0-70;x1=L.px(0,0);y1=L.py(0)-L.r-3;}
+  else{var k=r===0?0:b.path[r-1];x0=L.px(r,k);y0=L.py(r)-L.r-3;
+    var nk=b.path[r];
+    if(r<rows-1){x1=L.px(r+1,nk);y1=L.py(r+1)-L.r-3;}
+    else{x1=L.px(rows,nk)-0;y1=L.floor-counts[nk]*unit()-L.r;y1=Math.min(y1,L.floor-L.r);}}
+  return [x0,y0,x1,y1];}
+function step(dt){
+  if(st.play){acc+=dt*st.rate;while(acc>=1){acc-=1;spawn();}}
+  for(var i=balls.length-1;i>=0;i--){var b=balls[i];var seg=pos(b);var dur=b.r<0?0.35:(b.r===st.rows-1?0.5:0.26);
+    b.u+=dt/dur;
+    if(b.u>=1){b.u=0;b.r++;if(b.r>=st.rows){var kk=b.path[st.rows-1];counts[kk]++;total++;balls.splice(i,1);ui();continue;}seg=pos(b);}
+    var u=b.u,e=u,bounce=0,x0=seg[0],y0=seg[1],x1=seg[2],y1=seg[3];
+    if(b.r<0){bx=x0+(x1-x0)*u;by=y0+(y1-y0)*u*u;}
+    else if(b.r<st.rows-1){var bx=x0+(x1-x0)*u,by=y0+(y1-y0)*(u*0.55+u*u*0.45)-Math.sin(Math.PI*u)*L.dy*0.34;}
+    else{bx=x0+(x1-x0)*Math.min(1,u*1.6);by=y0+(y1-y0)*u*u-Math.sin(Math.PI*Math.min(1,u*1.4))*L.dy*0.3*(1-u);}
+    b.x=bx+b.j;b.y=by;}
+}
+function stats(){var m=0,v=0;if(total>0){for(var k=0;k<counts.length;k++)m+=k*counts[k];m/=total;for(k=0;k<counts.length;k++)v+=counts[k]*(k-m)*(k-m);v/=total;}return [m,Math.sqrt(v)];}
+function ui(){$("rwv").textContent=st.rows;$("pbv").textContent=st.p.toFixed(2);$("rtv").textContent=st.rate;var s=stats();
+  $("info").textContent="Balls: "+total+". Mean bin "+(total?s[0].toFixed(2):"–")+" (theory "+(st.rows*st.p).toFixed(2)+"). Spread "+(total?s[1].toFixed(2):"–")+" (theory "+Math.sqrt(st.rows*st.p*(1-st.p)).toFixed(2)+").";
+  try{history.replaceState(null,"","?rows="+st.rows+"&p="+st.p);}catch(e){}}
+function ball(bx,by,r){var g=x.createRadialGradient(bx-r*0.35,by-r*0.4,r*0.1,bx,by,r);g.addColorStop(0,"#fffbe8");g.addColorStop(.3,"#e9c872");g.addColorStop(1,"#6e5320");x.fillStyle=g;x.beginPath();x.arc(bx,by,r,0,6.283);x.fill();}
+function draw(){
+  var n=st.rows;
+  var g=x.createLinearGradient(0,0,0,H);g.addColorStop(0,"#17130e");g.addColorStop(1,"#0a0806");x.fillStyle=g;x.fillRect(0,0,W,H);
+  // wood grain backdrop
+  x.strokeStyle="rgba(120,80,40,.07)";x.lineWidth=1;for(var i=0;i<W;i+=9){x.beginPath();x.moveTo(i,0);x.bezierCurveTo(i+12,H*0.3,i-10,H*0.6,i+6,H);x.stroke();}
+  // hopper
+  x.fillStyle="#2a2217";x.strokeStyle="#c9a24d";x.lineWidth=2;x.beginPath();x.moveTo(L.cx-60,18);x.lineTo(L.cx+60,18);x.lineTo(L.cx+8,L.y0-62);x.lineTo(L.cx-8,L.y0-62);x.closePath();x.fill();x.stroke();
+  // bins
+  var u=unit(),bw=L.dx,bx0=L.px(n,0)-bw/2;
+  x.fillStyle="rgba(255,255,255,.035)";x.fillRect(bx0,L.yb,bw*(n+1),L.floor-L.yb);
+  for(var k=0;k<=n;k++){var cx=L.px(n,k),h=counts[k]*u;if(h>0){var sg=x.createLinearGradient(cx-bw/2,0,cx+bw/2,0);sg.addColorStop(0,"#8a6c2b");sg.addColorStop(.5,"#e6c675");sg.addColorStop(1,"#8a6c2b");x.fillStyle=sg;x.fillRect(cx-bw/2+2,L.floor-h,bw-4,h);x.fillStyle="rgba(255,255,255,.18)";x.fillRect(cx-bw/2+2,L.floor-h,bw-4,2);}}
+  x.strokeStyle="#c9a24d";x.lineWidth=2;for(k=0;k<=n+1;k++){var dx0=bx0+k*bw;x.beginPath();x.moveTo(dx0,L.yb);x.lineTo(dx0,L.floor);x.stroke();}
+  x.fillStyle="#6b4a1f";x.fillRect(bx0-4,L.floor,bw*(n+1)+8,8);
+  // bell curve
+  if(st.curve&&total>0){var ex=expect();x.strokeStyle="rgba(245,236,210,.85)";x.setLineDash([4,5]);x.lineWidth=1.6;x.beginPath();for(k=0;k<=n;k++){var cx2=L.px(n,k),yy=L.floor-ex[k]*u;if(k===0)x.moveTo(cx2,yy);else x.lineTo(cx2,yy);}x.stroke();x.setLineDash([]);
+    x.fillStyle="#f5ecd2";for(k=0;k<=n;k++){x.beginPath();x.arc(L.px(n,k),L.floor-ex[k]*u,3,0,6.283);x.fill();}}
+  // pegs
+  for(var r=0;r<n;r++)for(var kk=0;kk<=r;kk++){var px=L.px(r,kk),py=L.py(r),pr=Math.max(2.5,L.r*0.38);
+    var pg=x.createRadialGradient(px-pr*0.3,py-pr*0.3,0.5,px,py,pr);pg.addColorStop(0,"#fff3c4");pg.addColorStop(1,"#8a6c2b");x.fillStyle=pg;x.beginPath();x.arc(px,py,pr,0,6.283);x.fill();}
+  // balls
+  for(i=0;i<balls.length;i++){var b=balls[i];x.fillStyle="rgba(0,0,0,.25)";x.beginPath();x.ellipse(b.x+2,b.y+3,L.r,L.r*0.9,0,0,6.283);x.fill();ball(b.x,b.y,L.r);}
+}
+function frame(now){var dt=Math.min(0.05,(now-last)/1000);last=now;step(dt);draw();requestAnimationFrame(frame);}
+$("rw").oninput=function(){st.rows=+this.value;reset();};$("pb").oninput=function(){st.p=+this.value;reset();};$("rt").oninput=function(){st.rate=+this.value;ui();};
+$("play").onclick=function(){st.play=!st.play;this.setAttribute("aria-pressed",st.play);this.textContent=st.play?"Pause":"Drop balls";};
+$("b100").onclick=function(){var i=0,t=setInterval(function(){for(var j=0;j<5;j++)spawn();if(++i>=20)clearInterval(t);},60);};
+$("rs").onclick=reset;
+$("cv").onclick=function(){st.curve=!st.curve;this.setAttribute("aria-pressed",st.curve);this.textContent=st.curve?"Bell curve on":"Bell curve off";};
+var fsb=$("fs");function isFull(){return !!(document.fullscreenElement||document.webkitFullscreenElement);}
+function syncFs(){var on=isFull();fsb.textContent=on?"✕ Exit full screen":"⛶ Full screen";fsb.setAttribute("aria-pressed",on);}
+fsb.onclick=function(){var el=document.documentElement;if(isFull()){(document.exitFullscreen||document.webkitExitFullscreen).call(document);return;}
+  var rq=el.requestFullscreen||el.webkitRequestFullscreen;if(!rq){window.open(location.href,"_blank","noopener");return;}
+  var r=rq.call(el);if(r&&r.catch)r.catch(function(){window.open(location.href,"_blank","noopener");});};
+document.addEventListener("fullscreenchange",syncFs);document.addEventListener("webkitfullscreenchange",syncFs);
+try{var q=new URLSearchParams(location.search),R=+q.get("rows"),P=+q.get("p");if(R>=4&&R<=14)st.rows=R;if(P>=0.1&&P<=0.9)st.p=P;$("rw").value=st.rows;$("pb").value=st.p;}catch(e){}
+layout();reset();requestAnimationFrame(frame);
+})();
+</script>
+</body>
+</html>
