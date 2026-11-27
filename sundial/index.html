@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Sundial and Analemma | x9m8 Apps</title>
+<style>
+:root{--bg:#0a0907;--panel:#14110c;--br:#c9a24d;--br2:#e6c879;--dim:#8a7650;--ink:#efe6d2}
+*{box-sizing:border-box}
+html,body{margin:0;background:var(--bg);color:var(--ink);font-family:Georgia,"Times New Roman",serif}
+#wrap{max-width:1450px;margin:0 auto;padding:14px;min-height:100vh;display:flex;flex-direction:column}
+header{display:flex;justify-content:space-between;align-items:baseline;flex-wrap:wrap;gap:10px;border-bottom:1px solid #2a2418;padding-bottom:8px}
+h1{margin:0;font-weight:normal;font-size:22px;letter-spacing:.06em;color:var(--br2)}
+h1 small{display:block;font-size:12px;letter-spacing:.14em;text-transform:uppercase;color:var(--dim);margin-top:3px}
+#read{font-size:13px;color:var(--dim);text-align:right;line-height:1.6}
+#read b{color:var(--br2);font-weight:normal;font-size:15px}
+#stage{position:relative;flex:1;min-height:560px;margin-top:10px;border:1px solid #3a301c;border-radius:10px;background:radial-gradient(ellipse at 35% 40%,#1a160f,#080706 72%);box-shadow:inset 0 0 0 4px #15110a,inset 0 0 0 5px #5a4a28}
+canvas{display:block;width:100%;height:100%}
+#ctl{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:10px 18px;margin-top:12px;padding:12px;background:var(--panel);border:1px solid #2a2418;border-radius:10px}
+label{display:block;font-size:12px;letter-spacing:.08em;text-transform:uppercase;color:var(--dim);margin-bottom:4px}
+input[type=range]{width:100%;accent-color:var(--br)}
+select{width:100%;background:#0e0c09;color:var(--ink);border:1px solid #4a3d22;border-radius:6px;padding:6px;font-family:inherit}
+.row{display:flex;flex-wrap:wrap;gap:8px;align-items:end}
+button{background:linear-gradient(#2a2215,#18140d);color:var(--br2);border:1px solid #6a5630;border-radius:6px;padding:7px 12px;font-family:inherit;font-size:13px;cursor:pointer}
+button:hover{border-color:var(--br2)}button.on{background:linear-gradient(#5a4520,#3a2c14);color:#fff3d0}
+.val{color:var(--br2)}
+.note{font-size:12px;color:var(--dim);line-height:1.5;margin-top:10px}
+</style>
+</head>
+<body>
+<div id="wrap">
+<header>
+<h1>Sundial and Analemma<small>Why the shadow and the clock disagree</small></h1>
+<div id="read">Clock <b id="ck"></b> · sundial reads <b id="sd"></b><br>Equation of time <b id="eq"></b> · longitude <b id="lo"></b> · daylight time <b id="ds"></b></div>
+</header>
+<div id="stage"><canvas id="c"></canvas></div>
+<div id="ctl">
+<div><label>Place</label><select id="pl"></select></div>
+<div><label>Date: <span id="dv" class="val"></span></label><input id="d" type="range" min="1" max="365" step="1"></div>
+<div><label>Clock time: <span id="tv" class="val"></span></label><input id="t" type="range" min="5" max="20" step="0.0833"></div>
+<div class="row"><button id="dst">Daylight time: auto</button><button id="pd">Run the day</button><button id="py">Run the year</button><button id="fs">Full screen</button></div>
+</div>
+<p class="note">Left: a horizontal sundial laid out for the chosen latitude, with the shadow of its sloping edge (the style) and of a notch on it (the nodus), whose tip traces today's curve across the plate. Upper right: the analemma, the Sun's position at the same clock time every day of the year, plotted as the equation of time across and the Sun's declination up and down. Lower right: the equation of time through the year, positive when the sundial runs ahead of the clock. The Sun's declination and the equation of time use a standard short Fourier-series approximation, good to well under a minute; daylight time follows the current US rule for US places and is off elsewhere unless switched on.</p>
+</div>
+<script>
+var $=function(i){return document.getElementById(i)},cv=$('c'),cx=cv.getContext('2d'),DPR=1,R2D=180/Math.PI,D2R=Math.PI/180;
+var PL=[["Port Jefferson, NY",40.946,-73.069,-5,1],["New York, Colles dial (40°40′ N)",40.667,-74.0,-5,1],["Mineola, NY",40.749,-73.64,-5,1],["Greenwich, London",51.477,0,0,0],["Paris",48.853,2.35,1,0],["Sydney",-33.868,151.21,10,0],["Quito (equator)",-0.18,-78.47,-5,0]];
+var q=new URLSearchParams(location.search);var P=+(q.get('p')||0);if(!PL[P])P=0;
+function doyToday(){var n=new Date(),s=new Date(n.getFullYear(),0,0);return Math.min(365,Math.floor((n-s)/864e5))}
+var DOY=+q.get('d')||doyToday(),T=q.has('t')?+q.get('t'):12,dstMode='auto',run=null,last=0;
+PL.forEach(function(p,i){var o=document.createElement('option');o.value=i;o.textContent=p[0];$('pl').appendChild(o)});$('pl').value=P;
+function sun(doy,hr){var g=2*Math.PI/365*(doy-1+(hr-12)/24);
+ var eq=229.18*(0.000075+0.001868*Math.cos(g)-0.032077*Math.sin(g)-0.014615*Math.cos(2*g)-0.040849*Math.sin(2*g));
+ var de=0.006918-0.399912*Math.cos(g)+0.070257*Math.sin(g)-0.006758*Math.cos(2*g)+0.000907*Math.sin(2*g)-0.002697*Math.cos(3*g)+0.00148*Math.sin(3*g);return {eq:eq,de:de}}
+function usDST(doy){// second Sunday of March to first Sunday of November, 2026 calendar
+ var y=new Date().getFullYear();function nth(m,n){var d=new Date(y,m,1);var off=(7-d.getDay())%7;return new Date(y,m,1+off+7*(n-1))}var s=nth(2,2),e=nth(10,1),st=new Date(y,0,0);var a=Math.round((s-st)/864e5),b=Math.round((e-st)/864e5);return doy>=a&&doy<b}
+function isDST(){var p=PL[P];if(dstMode==='on')return true;if(dstMode==='off')return false;return p[4]===1&&usDST(DOY)}
+function solar(doy,clock){var p=PL[P];var std=clock-(isDST()?1:0);var s=sun(doy,std-p[3]);var lonc=4*(p[2]-15*p[3]);var app=std+(lonc+s.eq)/60;return {app:app,eq:s.eq,de:s.de,lonc:lonc}}
+function hhmm(h){h=((h%24)+24)%24;var H=Math.floor(h),M=Math.round((h-H)*60);if(M===60){H++;M=0}return H+':'+(M<10?'0':'')+M}
+function fmtMin(m){var s=m<0?'−':'+';m=Math.abs(m);var mm=Math.floor(m),ss=Math.round((m-mm)*60);if(ss===60){mm++;ss=0}return s+mm+' min '+ss+' s'}
+function dateStr(doy){var d=new Date(2026,0,doy);return d.toLocaleDateString('en-US',{month:'short',day:'numeric'})}
+function size(){var r=cv.parentNode.getBoundingClientRect();DPR=Math.min(2,window.devicePixelRatio||1);cv.width=r.width*DPR;cv.height=r.height*DPR}
+window.addEventListener('resize',size);document.addEventListener('fullscreenchange',function(){setTimeout(size,60)});
+function altaz(phi,de,H){var sa=Math.sin(phi)*Math.sin(de)+Math.cos(phi)*Math.cos(de)*Math.cos(H);var alt=Math.asin(sa);var az=Math.atan2(Math.sin(H),Math.cos(H)*Math.sin(phi)-Math.tan(de)*Math.cos(phi));return {alt:alt,az:az}}// az from south, + west
+function dial(cxm,cym,R,phi,de,app){
+ var S=phi>=0?1:-1,sp=Math.abs(Math.sin(phi));
+ function C(e,n){return [cxm+S*e,cym-S*n]}
+ var g=cx.createRadialGradient(cxm-R*.3,cym-R*.35,R*.1,cxm,cym,R*1.05);g.addColorStop(0,'#f1d891');g.addColorStop(.55,'#c9a24d');g.addColorStop(1,'#6b5022');cx.beginPath();cx.arc(cxm,cym,R,0,7);cx.fillStyle=g;cx.fill();cx.lineWidth=3*DPR;cx.strokeStyle='#4a3618';cx.stroke();
+ cx.beginPath();cx.arc(cxm,cym,R*.93,0,7);cx.lineWidth=1*DPR;cx.strokeStyle='rgba(60,40,15,.6)';cx.stroke();cx.beginPath();cx.arc(cxm,cym,R*.80,0,7);cx.stroke();
+ var root=[0,-S*R*.32];// map coords (east,north)
+ function dir(h){var H=(h-12)*15*D2R;var th=Math.atan2(sp*Math.sin(H),Math.cos(H));return [Math.sin(th),S*Math.cos(th)]}
+ var O=C(root[0],root[1]);
+ cx.save();cx.beginPath();cx.arc(cxm,cym,R*.93,0,7);cx.clip();
+ for(var h=4;h<=20;h+=.5){var d=dir(h);var E=C(root[0]+d[0]*R*1.4,root[1]+d[1]*R*1.4);cx.beginPath();cx.moveTo(O[0],O[1]);cx.lineTo(E[0],E[1]);cx.strokeStyle=h%1?'rgba(60,40,15,.35)':'rgba(60,40,15,.85)';cx.lineWidth=(h%1?.8:1.4)*DPR;cx.stroke()}
+ cx.restore();
+ for(var h2=4;h2<=20;h2++){var d2=dir(h2);var bx=O[0]-cxm,by=O[1]-cym,dx=S*d2[0],dy=-S*d2[1],rr=R*.865,B=2*(bx*dx+by*dy),Cc=bx*bx+by*by-rr*rr,t=(-B+Math.sqrt(B*B-4*Cc))/2;var X=O[0]+dx*t,Y=O[1]+dy*t;
+  cx.fillStyle='#3a2810';cx.font='bold '+Math.max(10*DPR,R*.07)+'px Georgia';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(['XII','I','II','III','IV','V','VI','VII','VIII','IX','X','XI'][h2%12],X,Y)}
+ var H=(app-12)*15*D2R,aa=altaz(phi,de,H),hN=R*.42,fd=hN/Math.tan(Math.max(.05,Math.abs(phi)));var foot=[root[0],root[1]+S*fd];
+ cx.save();cx.beginPath();cx.arc(cxm,cym,R*.95,0,7);cx.clip();
+ cx.beginPath();var first=true;for(var hh=4;hh<=20;hh+=.1){var a2=altaz(phi,de,(hh-12)*15*D2R);if(a2.alt<.06){first=true;continue}var l2=Math.min(R*3,hN/Math.tan(a2.alt));var P2=C(foot[0]+Math.sin(a2.az)*l2,foot[1]+Math.cos(a2.az)*l2);first?cx.moveTo(P2[0],P2[1]):cx.lineTo(P2[0],P2[1]);first=false}cx.strokeStyle='rgba(122,31,18,.7)';cx.lineWidth=1.3*DPR;cx.setLineDash([4*DPR,4*DPR]);cx.stroke();cx.setLineDash([]);
+ if(aa.alt>0){var len=Math.min(R*3,hN/Math.tan(aa.alt));var tip=C(foot[0]+Math.sin(aa.az)*len,foot[1]+Math.cos(aa.az)*len);
+  cx.beginPath();cx.moveTo(O[0],O[1]);cx.lineTo(tip[0],tip[1]);cx.lineWidth=7*DPR;cx.strokeStyle='rgba(25,15,5,.55)';cx.lineCap='round';cx.stroke();cx.beginPath();cx.arc(tip[0],tip[1],4*DPR,0,7);cx.fillStyle='#7a1f12';cx.fill()}
+ cx.restore();
+ var F=C(foot[0],foot[1]+S*fd*.15);cx.beginPath();cx.moveTo(O[0]-4*DPR,O[1]);cx.lineTo(O[0]+4*DPR,O[1]);cx.lineTo(F[0]+4*DPR,F[1]);cx.lineTo(F[0]-4*DPR,F[1]);cx.closePath();var gg=cx.createLinearGradient(O[0]-4*DPR,0,O[0]+4*DPR,0);gg.addColorStop(0,'#5a4320');gg.addColorStop(.5,'#f3dc9a');gg.addColorStop(1,'#5a4320');cx.fillStyle=gg;cx.fill();
+ cx.fillStyle='#e6c879';cx.font=(11*DPR)+'px Georgia';cx.textAlign='center';cx.textBaseline='middle';cx.fillText(S>0?'N':'S',cxm,cym-R-12*DPR);cx.fillText(aa.alt>0?'Sun '+(aa.alt*R2D).toFixed(1)+'° high':'Sun below horizon',cxm,cym+R+16*DPR);
+}
+function panelBox(x,y,w,h,title){cx.fillStyle='rgba(20,17,12,.85)';cx.fillRect(x,y,w,h);cx.strokeStyle='#5a4a28';cx.lineWidth=1*DPR;cx.strokeRect(x,y,w,h);cx.fillStyle='#e6c879';cx.font=(12*DPR)+'px Georgia';cx.textAlign='left';cx.textBaseline='top';cx.fillText(title,x+10*DPR,y+8*DPR)}
+function analemma(x,y,w,h){panelBox(x,y,w,h,'Analemma: the Sun at '+$('tv').textContent+' clock time, every day');
+ var px=x+w/2,py=y+h/2+8*DPR,sxs=w*.42/17,sys=h*.36/24;
+ cx.strokeStyle='rgba(138,118,80,.35)';cx.beginPath();cx.moveTo(px,y+28*DPR);cx.lineTo(px,y+h-10*DPR);cx.moveTo(x+12*DPR,py);cx.lineTo(x+w-12*DPR,py);cx.stroke();
+ cx.beginPath();for(var d=1;d<=366;d++){var s=solar(Math.min(d,365),T);var X=px+s.eq*sxs,Y=py-s.de*R2D*sys;d===1?cx.moveTo(X,Y):cx.lineTo(X,Y)}cx.strokeStyle='#e6c879';cx.lineWidth=1.6*DPR;cx.stroke();
+ [[1,'Jan'],[91,'Apr'],[182,'Jul'],[274,'Oct']].forEach(function(m){var s=solar(m[0],T);cx.beginPath();cx.arc(px+s.eq*sxs,py-s.de*R2D*sys,2.5*DPR,0,7);cx.fillStyle='#8a7650';cx.fill();cx.fillStyle='#8a7650';cx.font=(9*DPR)+'px Georgia';cx.textAlign='left';cx.fillText(m[1],px+s.eq*sxs+5*DPR,py-s.de*R2D*sys-6*DPR)});
+ var s0=solar(DOY,T);cx.beginPath();cx.arc(px+s0.eq*sxs,py-s0.de*R2D*sys,6*DPR,0,7);var gs=cx.createRadialGradient(px+s0.eq*sxs,py-s0.de*R2D*sys,1,px+s0.eq*sxs,py-s0.de*R2D*sys,6*DPR);gs.addColorStop(0,'#fff');gs.addColorStop(1,'#ffb52e');cx.fillStyle=gs;cx.fill();
+ cx.fillStyle='#8a7650';cx.font=(9*DPR)+'px Georgia';cx.textAlign='right';cx.fillText('sundial fast →',x+w-10*DPR,py+4*DPR);cx.textAlign='left';cx.fillText('← sundial slow',x+12*DPR,py+4*DPR);cx.textAlign='center';cx.fillText('Sun north',px+30*DPR,y+28*DPR);cx.fillText('Sun south',px+30*DPR,y+h-20*DPR)}
+function eqGraph(x,y,w,h){panelBox(x,y,w,h,'Equation of time through the year (minutes)');
+ var x0=x+34*DPR,x1=x+w-12*DPR,y0=y+30*DPR,y1=y+h-24*DPR,ym=(y0+y1)/2,sc=(y1-y0)/2/18;
+ cx.strokeStyle='rgba(138,118,80,.3)';cx.lineWidth=1*DPR;[-15,-10,-5,0,5,10,15].forEach(function(v){cx.beginPath();cx.moveTo(x0,ym-v*sc);cx.lineTo(x1,ym-v*sc);cx.stroke();cx.fillStyle='#8a7650';cx.font=(9*DPR)+'px Georgia';cx.textAlign='right';cx.textBaseline='middle';cx.fillText((v>0?'+':'')+v,x0-4*DPR,ym-v*sc)});
+ ['J','F','M','A','M','J','J','A','S','O','N','D'].forEach(function(m,i){cx.textAlign='center';cx.textBaseline='top';cx.fillText(m,x0+(i*30.4+15)/365*(x1-x0),y1+4*DPR)});
+ cx.beginPath();for(var d=1;d<=365;d++){var e=sun(d,12).eq;var X=x0+(d-1)/364*(x1-x0);d===1?cx.moveTo(X,ym-e*sc):cx.lineTo(X,ym-e*sc)}cx.strokeStyle='#e6c879';cx.lineWidth=1.6*DPR;cx.stroke();
+ var e0=sun(DOY,12).eq,X0=x0+(DOY-1)/364*(x1-x0);cx.beginPath();cx.moveTo(X0,y0);cx.lineTo(X0,y1);cx.strokeStyle='rgba(192,80,58,.7)';cx.stroke();cx.beginPath();cx.arc(X0,ym-e0*sc,4.5*DPR,0,7);cx.fillStyle='#ffb52e';cx.fill()}
+function draw(){var W=cv.width,H=cv.height;cx.clearRect(0,0,W,H);var p=PL[P],phi=p[1]*D2R;var s=solar(DOY,T);
+ var wide=W>H*1.2;
+ if(wide){var R=Math.min(W*.27,H*.4);dial(W*.3,H*.52,R,phi,s.de,s.app);var pw=W*.36,ph=H*.43;analemma(W*.6,H*.05,pw,ph);eqGraph(W*.6,H*.52,pw,ph)}
+ else{var R2=Math.min(W*.38,H*.22);dial(W*.5,H*.27,R2,phi,s.de,s.app);analemma(W*.04,H*.53,W*.92,H*.22);eqGraph(W*.04,H*.77,W*.92,H*.21)}
+ $('ck').textContent=hhmm(T)+(isDST()?' (daylight)':'');$('sd').textContent=hhmm(s.app);$('eq').textContent=fmtMin(s.eq);$('lo').textContent=fmtMin(s.lonc);$('ds').textContent=isDST()?'−1 h':'none';
+}
+function sync(){$('d').value=DOY;$('t').value=T;$('dv').textContent=dateStr(DOY);$('tv').textContent=hhmm(T);$('dst').textContent='Daylight time: '+dstMode;history.replaceState(null,'','?p='+P+'&d='+DOY+'&t='+T.toFixed(2))}
+$('pl').onchange=function(){P=+this.value;sync()};$('d').oninput=function(){DOY=+this.value;run=null;sync()};$('t').oninput=function(){T=+this.value;run=null;sync()};
+$('dst').onclick=function(){dstMode={auto:'on',on:'off',off:'auto'}[dstMode];sync()};
+$('pd').onclick=function(){run=run==='day'?null:'day';this.className=run==='day'?'on':'';$('py').className=''};
+$('py').onclick=function(){run=run==='year'?null:'year';this.className=run==='year'?'on':'';$('pd').className=''};
+$('fs').onclick=function(){var e=document.documentElement;try{if(document.fullscreenElement||document.webkitFullscreenElement){(document.exitFullscreen||document.webkitExitFullscreen).call(document)}else if(e.requestFullscreen){e.requestFullscreen().catch(function(){window.open(location.href,'_blank')})}else if(e.webkitRequestFullscreen){e.webkitRequestFullscreen()}else window.open(location.href,'_blank')}catch(x){window.open(location.href,'_blank')}};
+function loop(ts){var dt=last?Math.min(.05,(ts-last)/1000):0;last=ts;if(run==='day'){T+=dt*1.5;if(T>20)T=5;sync()}else if(run==='year'){DOY+=dt*30;if(DOY>365)DOY=1;DOY=Math.round(DOY*100)/100;$('d').value=Math.round(DOY);$('dv').textContent=dateStr(Math.round(DOY))}draw();requestAnimationFrame(loop)}
+size();sync();requestAnimationFrame(loop);
+</script>
+</body>
+</html>
