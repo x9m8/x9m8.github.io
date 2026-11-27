@@ -1,0 +1,106 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: The Logarithm That Never Ends | x9m8</title>
+<meta name="description" content="Walk a point around the origin and watch the complex logarithm climb a spiral staircase. A live z plane, the infinite values of log z, and the Riemann surface.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:190px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:5.2em;display:inline-block}
+#read{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+#plots{flex:1;display:grid;gap:8px;min-height:0;grid-template-rows:1fr 1fr 1.3fr}
+.box{position:relative;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.cap{position:absolute;left:8px;top:5px;font-size:12px;color:#8b949e;pointer-events:none}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1fr 1fr 1.4fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>|z| <input id="r" type="range" min="-3" max="3" step="0.01" value="0.4"><b class="v" id="rv"></b></label>
+<label>angle <input id="t" type="range" min="-12.566" max="12.566" step="0.005" value="2.4"><b class="v" id="tv"></b></label>
+<button id="walk">Walk around origin</button><button id="rev">Reverse</button><button id="reset">Reset</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots">
+<div class="box"><canvas id="c1"></canvas><div class="cap">z plane (dashed red = principal branch cut)</div></div>
+<div class="box"><canvas id="c2"></canvas><div class="cap">w plane: every value of log z</div></div>
+<div class="box"><canvas id="c3"></canvas><div class="cap">Riemann surface: drag to rotate</div></div>
+</div></div>
+<script>
+const $=id=>document.getElementById(id),PI=Math.PI,TAU=2*PI;
+let rad=Math.exp(0.4*1),th=2.4,walking=false,dir=1,yaw=0.7,pitch=0.5,trail=[];
+const C=[$('c1'),$('c2'),$('c3')];
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(10,b.width*k);c.height=Math.max(10,b.height*k);const x=c.getContext('2d');x.setTransform(k,0,0,k,0,0);x.W=b.width;x.H=b.height;return x}
+function sheetCol(k){const cs=['#58a6ff','#f0883e','#3fb950','#d2a8ff','#ff7b72','#e3b341','#79c0ff'];return cs[((k%7)+7)%7]}
+function prin(t){let a=((t+PI)%TAU+TAU)%TAU-PI;if(a<=-PI+1e-12)a=PI;return a}
+function read(){
+ const rr=Math.exp(+$('r').value);rad=rr;th=+$('t').value;
+ $('rv').textContent=rr.toFixed(3);$('tv').textContent=(th/PI).toFixed(2)+'π';
+}
+function upd(){read();trail=[]}
+['r','t'].forEach(i=>$(i).addEventListener('input',()=>{walking=false;$('walk').textContent='Walk around origin';upd()}));
+$('walk').onclick=()=>{walking=!walking;$('walk').textContent=walking?'Stop':'Walk around origin'};
+$('rev').onclick=()=>{dir=-dir};
+$('reset').onclick=()=>{walking=false;$('walk').textContent='Walk around origin';$('r').value=0.4;$('t').value=2.4;dir=1;upd()};
+$('fs').onclick=()=>{const e=document.documentElement;document.fullscreenElement?document.exitFullscreen():(e.requestFullscreen||e.webkitRequestFullscreen).call(e)};
+function f2(v){return (v>=0?'+':'−')+Math.abs(v).toFixed(3)}
+function draw(){
+ // readout
+ const a=prin(th),k=Math.round((th-a)/TAU),zr=rad*Math.cos(th),zi=rad*Math.sin(th);
+ $('read').innerHTML=`<span>z = <b>${zr.toFixed(3)} ${zi>=0?'+':'−'} ${Math.abs(zi).toFixed(3)}i</b></span><span>principal Arg z = <b>${(a/PI).toFixed(3)}π</b></span><span>sheet k = <b>${k}</b></span><span>log z (continued) = <b>${Math.log(rad).toFixed(3)} ${th>=0?'+':'−'} ${Math.abs(th).toFixed(3)}i</b></span><span>check e^(log z) = <b>${(Math.exp(Math.log(rad))*Math.cos(th)).toFixed(3)} ${zi>=0?'+':'−'} ${Math.abs(Math.exp(Math.log(rad))*Math.sin(th)).toFixed(3)}i</b></span>`;
+ // plane 1
+ let x=fit(C[0]),W=x.W,H=x.H,R=Math.max(2,rad*1.25),s=Math.min(W,H)/2/R*0.92,cx=W/2,cy=H/2+6;
+ x.strokeStyle='#21262d';x.lineWidth=1;x.beginPath();x.moveTo(0,cy);x.lineTo(W,cy);x.moveTo(cx,0);x.lineTo(cx,H);x.stroke();
+ x.beginPath();x.arc(cx,cy,s,0,TAU);x.stroke();
+ x.strokeStyle='#ff7b72';x.setLineDash([6,5]);x.lineWidth=2;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx-R*s*1.5,cy);x.stroke();x.setLineDash([]);
+ x.strokeStyle='#30363d';x.lineWidth=1.5;x.beginPath();x.arc(cx,cy,rad*s,0,TAU);x.stroke();
+ if(trail.length>1){x.lineWidth=2.5;for(let i=1;i<trail.length;i++){x.strokeStyle=sheetCol(trail[i].k);x.beginPath();x.moveTo(cx+trail[i-1].x*s,cy-trail[i-1].y*s);x.lineTo(cx+trail[i].x*s,cy-trail[i].y*s);x.stroke()}}
+ x.strokeStyle='#8b949e';x.lineWidth=1;x.beginPath();x.moveTo(cx,cy);x.lineTo(cx+zr*s,cy-zi*s);x.stroke();
+ x.fillStyle=sheetCol(k);x.beginPath();x.arc(cx+zr*s,cy-zi*s,7,0,TAU);x.fill();
+ x.fillStyle='#8b949e';x.font='11px system-ui';x.fillText('1',cx+s+3,cy-4);
+ // plane 2
+ x=fit(C[1]);W=x.W;H=x.H;const X0=-4,X1=4,Y0=-5*PI,Y1=5*PI;
+ const px=v=>(v-X0)/(X1-X0)*W,py=v=>H-(v-Y0)/(Y1-Y0)*H;
+ x.strokeStyle='#21262d';x.lineWidth=1;x.beginPath();x.moveTo(0,py(0));x.lineTo(W,py(0));x.moveTo(px(0),0);x.lineTo(px(0),H);x.stroke();
+ x.fillStyle='#6e7681';x.font='11px system-ui';
+ for(let m=-4;m<=4;m++){if(!m)continue;const y=py(m*PI);x.strokeStyle='#161b22';x.beginPath();x.moveTo(0,y);x.lineTo(W,y);x.stroke();x.fillText(m+'π',px(0)+4,y-3)}
+ const lx=Math.log(rad);
+ x.strokeStyle='#30363d';x.lineWidth=1.5;x.beginPath();x.moveTo(px(lx),0);x.lineTo(px(lx),H);x.stroke();
+ for(let j=-6;j<=6;j++){const y=a+j*TAU,Y=py(y);if(Y<-8||Y>H+8)continue;x.fillStyle=j===k?sheetCol(j):'#484f58';x.beginPath();x.arc(px(lx),Y,j===k?8:5,0,TAU);x.fill();x.fillStyle='#8b949e';x.fillText('k='+j,px(lx)+11,Y+4)}
+ // plane 3 (3D)
+ x=fit(C[2]);W=x.W;H=x.H;
+ const RM=Math.max(3,rad*1.15),TH=4*PI,sc=Math.min(W,H)*0.33/RM;
+ const cy2=Math.cos(yaw),sy2=Math.sin(yaw),cp=Math.cos(pitch),sp=Math.sin(pitch);
+ const hs=RM/TH*1.1; // height scale so surface is not too tall
+ function P(X,Y,Z){let a1=X*cy2-Y*sy2,b1=X*sy2+Y*cy2;let c1=Z;const yy=b1*cp-c1*sp,zz=b1*sp+c1*cp;const f=1+yy*0.02/ (RM/3);return [W/2+a1*sc*1.0/f,H/2-zz*sc/f,yy]}
+ function line(pts,col,lw){x.strokeStyle=col;x.lineWidth=lw;x.beginPath();pts.forEach((p,i)=>i?x.lineTo(p[0],p[1]):x.moveTo(p[0],p[1]));x.stroke()}
+ // surface as radial ribbons per angle
+ x.globalAlpha=0.5;
+ for(let rr=RM/6;rr<=RM+1e-6;rr+=RM/6){const pts=[];for(let t=-TH;t<=TH;t+=0.12){pts.push(P(rr*Math.cos(t),rr*Math.sin(t),t*hs))}line(pts,'#26324a',1)}
+ for(let t=-TH;t<=TH;t+=PI/6){line([P(0,0,t*hs),P(RM*Math.cos(t),RM*Math.sin(t),t*hs)],'#1f2a3d',1)}
+ x.globalAlpha=1;
+ // current radius helix, coloured per sheet
+ let prev=null;
+ for(let t=-TH;t<=TH;t+=0.06){const p=P(rad*Math.cos(t),rad*Math.sin(t),t*hs),kk=Math.round((t-prin(t))/TAU);if(prev)line([prev,p],sheetCol(kk),3);prev=p}
+ line([P(0,0,-TH*hs),P(0,0,TH*hs)],'#6e7681',1.5);
+ const pt=P(zr,zi,th*hs),base=P(zr,zi,0);
+ x.setLineDash([4,4]);line([pt,P(0,0,th*hs)],'#8b949e',1);line([P(zr,zi,0),pt],'#8b949e',1);x.setLineDash([]);
+ x.fillStyle='#484f58';x.beginPath();x.arc(base[0],base[1],4,0,TAU);x.fill();
+ x.fillStyle=sheetCol(k);x.beginPath();x.arc(pt[0],pt[1],8,0,TAU);x.fill();
+}
+let drag=null;C[2].addEventListener('pointerdown',e=>{drag=[e.clientX,e.clientY];C[2].setPointerCapture(e.pointerId)});
+C[2].addEventListener('pointermove',e=>{if(!drag)return;yaw+=(e.clientX-drag[0])*0.01;pitch=Math.max(-1.4,Math.min(1.4,pitch+(e.clientY-drag[1])*0.01));drag=[e.clientX,e.clientY]});
+C[2].addEventListener('pointerup',()=>drag=null);
+const q=new URLSearchParams(location.search);if(q.get('r'))$('r').value=q.get('r');if(q.get('t'))$('t').value=q.get('t');if(q.get('yaw'))yaw=+q.get('yaw');if(q.get('pitch'))pitch=+q.get('pitch');
+read();
+if(q.get('trail')){const n=+q.get('trail');for(let i=0;i<=n;i++){const t=th-(n-i)*0.05;trail.push({x:rad*Math.cos(t),y:rad*Math.sin(t),k:Math.round((t-prin(t))/TAU)})}}
+let last=performance.now();
+(function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;
+ if(walking){let t=+$('t').value+dir*0.7*dt;if(t>12.56)t=-12.56;if(t<-12.56)t=12.56;$('t').value=t;read();const a=prin(th);trail.push({x:rad*Math.cos(th),y:rad*Math.sin(th),k:Math.round((th-a)/TAU)});if(trail.length>260)trail.shift()}
+ draw();requestAnimationFrame(loop)})(last);
+</script></body></html>
