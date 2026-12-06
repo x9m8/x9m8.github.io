@@ -54,7 +54,7 @@ function draw(){
  const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height;
  let dd,x0w,x1w,yw;
  if(e<0.0005){dd=1;x0w=-1.3;x1w=1.3;yw=1.3}
- else if(e<1){dd=(1-e*e)/e;const xmin=-e*dd/(1-e),xmax=e*dd/(1+e),bb=Math.sqrt(1-e*e);x0w=xmin-0.25;x1w=Math.max(xmax+0.25,Math.min(dd+0.3,xmax+2.2));yw=Math.max(bb,0.5)*1.25}
+ else if(e<0.996){dd=(1-e*e)/e;const xmin=-e*dd/(1-e),xmax=e*dd/(1+e),bb=Math.sqrt(1-e*e);x0w=xmin-0.25;x1w=Math.max(xmax+0.25,Math.min(dd+0.3,xmax+2.2));yw=Math.max(bb,0.5)*1.25}
  else {dd=1;x0w=-3.4;x1w=1.5;yw=2.4}
  let pts2=[];for(let i=0;i<=1440;i++){const t=i/1440*2*Math.PI;if(e<0.0005){pts2.push([Math.cos(t),Math.sin(t)]);continue}const den=1+e*Math.cos(t);if(den<=0.01){pts2.push(null);continue}const r=e*dd/den;pts2.push([r*Math.cos(t),r*Math.sin(t)])}
  const S2=Math.min((W2-20*k)/(x1w-x0w),(H2-40*k)/(2*yw)),fx=W2/2-((x0w+x1w)/2)*S2,fy=H2/2+8*k;
