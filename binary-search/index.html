@@ -46,7 +46,7 @@ function draw(){
   if(p.hi>=p.lo){g.fillStyle='#1f6feb';g.fillRect(X(p.lo),y+3*k,Math.max(2*k,X(p.hi+1)-X(p.lo)),rh-6*k)}
   if(p.mid!==null){g.fillStyle=p.found?'#3fb950':'#f0c674';g.fillRect(X(p.mid)-1.5*k,y,3*k,rh)}
   if(target>=prev.lo&&target<=prev.hi){g.fillStyle='#f85149';g.beginPath();g.arc(X(target+0.5),y+rh/2,3*k,0,7);g.fill()}
-  g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.fillText(`#${start+r} left ${fmt(Math.max(0,p.hi-p.lo+1))}${p.res?(p.res==='hit'?'  found':p.res==='low'?'  (probe too small)':'  (probe too big)'):''}`,pad+4*k,y+rh/2+4*k)}
+  g.font=(11*k)+'px system-ui';const lab=`#${start+r} left ${fmt(Math.max(0,p.hi-p.lo+1))}${p.res?(p.res==='hit'?'  found':p.res==='low'?'  (probe too small)':'  (probe too big)'):''}`,tw=g.measureText(lab).width;g.fillStyle='rgba(1,4,9,.82)';g.fillRect(pad+2*k,y+rh/2-7*k,tw+8*k,14*k);g.fillStyle='#e6edf3';g.fillText(lab,pad+6*k,y+rh/2+4*k)}
  const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,px=52*k,top2=26*k,bot=H2-24*k,X=e=>px+(e-0)/9*(W2-px-12*k),Y=v=>bot-Math.log10(Math.max(1,v))/9*(bot-top2);
  f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
  for(let e=0;e<=9;e++){f.beginPath();f.moveTo(X(e),top2);f.lineTo(X(e),bot);f.stroke();f.fillText('10'+'⁰¹²³⁴⁵⁶⁷⁸⁹'[e],X(e)-6*k,H2-8*k);f.fillText(e?'1e'+e:'1',8*k,Y(10**e)+4*k);f.beginPath();f.moveTo(px,Y(10**e));f.lineTo(W2-12*k,Y(10**e));f.stroke()}
