@@ -22,12 +22,14 @@ canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border
 @media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1.15fr 1fr}}
 </style></head><body><div id="app">
 <div id="top">
+<label>view <select id="mode"><option value="shape">Drawing: circles</option><option value="dct">Signal: DFT vs DCT</option></select></label>
 <label>shape <select id="shape"><option value="heart">Heart</option><option value="star">Star</option><option value="square">Square</option><option value="tri">Triangle</option><option value="bolt">Lightning bolt</option><option value="ellipse">Ellipse</option></select></label>
-<label>circles kept <input id="n" type="range" min="1" max="256" step="1" value="12"><b class="v" id="nv"></b></label>
+<label><span id="nlab">circles kept</span> <input id="n" type="range" min="1" max="256" step="1" value="12"><b class="v" id="nv"></b></label>
+<label id="sigl" style="display:none">signal <select id="sig"><option value="ramp">Ramp</option><option value="tone">Tone with a drift</option><option value="step">Edge</option><option value="smooth">Smooth bump</option></select></label>
 <button id="play">Pause</button><button id="all">Sweep 1 → 256</button><button id="fs">Full screen</button>
 </div>
 <div id="read"></div>
-<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Grey: the original. Pink: what the kept circles draw.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Error against circles kept (log scales), all shapes; the current shape is bright</div></div></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag" id="t1">Grey: the original. Pink: what the kept circles draw.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag" id="t2">Error against circles kept (log scales), all shapes; the current shape is bright</div></div></div>
 </div>
 <script>
 const $=id=>document.getElementById(id),M=512;
@@ -68,10 +70,40 @@ function draw(){
  const n99=d.energy.findIndex(e=>e>=0.999)+1,e01=d.err.findIndex(e=>e<0.01)+1;
  $('read').innerHTML=`<span>error (RMS gap, shape ≈ 2 units wide) <b>${d.err[N-1].toExponential(2)}</b></span><span>energy kept <b>${(d.energy[N-1]*100).toFixed(3)}%</b></span><span>circles for 99.9% energy <b>${n99||'>256'}</b></span><span>circles for error under 0.01 <b>${e01||'>256'}</b></span><span>numbers stored <b>${N*3}</b> vs <b>${M*2}</b> points</span>`;
 }
-function loop(){if(play){t=(t+0.0016)%1}if(sweep){N=Math.min(256,N+(N<32?1:N<96?2:4));$('n').value=N;if(N>=256)sweep=false}draw();requestAnimationFrame(loop)}
-$('shape').onchange=e=>{shape=e.target.value};$('n').oninput=e=>{N=+e.target.value;sweep=false};
+
+// ---- Signal mode: DFT vs DCT on 64 samples, same count of stored real numbers ----
+const NS=64;let mode='shape',sig='ramp';
+const SIG={ramp:i=>i/(NS-1)*2-1,tone:i=>0.6*Math.sin(2*Math.PI*3.3*i/NS)+0.8*(i/(NS-1))-0.4,step:i=>i<NS*0.45?-0.6:0.7,smooth:i=>Math.exp(-(((i-NS*0.6)/(NS*0.18))**2))*1.4-0.5};
+function dct2(x){const N=x.length,X=[];for(let k=0;k<N;k++){let s=0;for(let n=0;n<N;n++)s+=x[n]*Math.cos(Math.PI/N*(n+0.5)*k);X.push(s*(k?Math.sqrt(2/N):Math.sqrt(1/N)))}return X}
+function idct2(X){const N=X.length,x=[];for(let n=0;n<N;n++){let s=0;for(let k=0;k<N;k++)s+=X[k]*(k?Math.sqrt(2/N):Math.sqrt(1/N))*Math.cos(Math.PI/N*(n+0.5)*k);x.push(s)}return x}
+function dftKeep(x,nReal){// keep the largest frequencies by energy; DC and Nyquist cost 1 real, others 2 (a complex pair = re, im)
+ const N=x.length,C=[];for(let k=0;k<=N/2;k++){let re=0,im=0;for(let n=0;n<N;n++){re+=x[n]*Math.cos(2*Math.PI*k*n/N);im-=x[n]*Math.sin(2*Math.PI*k*n/N)}C.push({k,re,im,e:(re*re+im*im)*((k===0||k===N/2)?1:2)})}
+ const order=C.slice().sort((a,b)=>b.e-a.e);let budget=nReal;const keep=new Set();for(const c of order){const cost=(c.k===0||c.k===N/2)?1:2;if(cost<=budget){keep.add(c.k);budget-=cost}if(budget<=0)break}
+ const y=new Array(N).fill(0);for(const c of C){if(!keep.has(c.k))continue;const w=(c.k===0||c.k===N/2)?1:2;for(let n=0;n<N;n++)y[n]+=w*(c.re*Math.cos(2*Math.PI*c.k*n/N)-c.im*Math.sin(2*Math.PI*c.k*n/N))/N}return y}
+function dctKeep(x,n){const X=dct2(x);const idx=X.map((v,i)=>i).sort((a,b)=>Math.abs(X[b])-Math.abs(X[a]));const Y=new Array(X.length).fill(0);idx.slice(0,n).forEach(i=>Y[i]=X[i]);return idct2(Y)}
+const rms=(a,b)=>Math.sqrt(a.reduce((s,v,i)=>s+(v-b[i])**2,0)/a.length);
+const scache={};function sdata(name){if(scache[name])return scache[name];const x=Array.from({length:NS},(_,i)=>SIG[name](i));const ed=[],ec=[];for(let n=1;n<=NS;n++){ed.push(rms(x,dftKeep(x,n)));ec.push(rms(x,dctKeep(x,n)))}return scache[name]={x,ed,ec}}
+function drawSignal(){
+ const n=Math.min(N,NS);$('nv').textContent=n;const d=sdata(sig),yf=dftKeep(d.x,n),yc=dctKeep(d.x,n);
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,pad=30*k,X=i=>pad+i/(NS-1)*(W-2*pad);
+ // show the periodic copy the DFT assumes, faintly, on each side
+ const Y=v=>H/2+12*k-v*H*0.3;g.strokeStyle='#21262d';g.lineWidth=k;g.beginPath();g.moveTo(pad,Y(0));g.lineTo(W-pad,Y(0));g.stroke();
+ const line=(arr,col,w,dash)=>{g.strokeStyle=col;g.lineWidth=w*k;g.setLineDash(dash||[]);g.beginPath();arr.forEach((v,i)=>i?g.lineTo(X(i),Y(v)):g.moveTo(X(i),Y(v)));g.stroke();g.setLineDash([])};
+ line(d.x,'#8b949e',4);line(yf,'#f778ba',2.2);line(yc,'#58a6ff',2.2);
+ g.font=(12*k)+'px system-ui';g.fillStyle='#8b949e';g.fillText('original (64 samples)',pad,H-34*k);g.fillStyle='#f778ba';g.fillText(`DFT, ${n} numbers kept: error ${rms(d.x,yf).toFixed(4)}`,pad,H-18*k);g.fillStyle='#58a6ff';g.fillText(`DCT, ${n} numbers kept: error ${rms(d.x,yc).toFixed(4)}`,pad+290*k,H-18*k);
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,px=48*k,top=28*k,bot=H2-26*k,XX=m=>px+(m-1)/(NS-1)*(W2-px-14*k),lo=-4,hi=0,YY=e=>top+(hi-Math.max(lo,Math.min(hi,Math.log10(Math.max(e,1e-9)))))/(hi-lo)*(bot-top);
+ f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
+ for(let p=lo;p<=hi;p++){f.beginPath();f.moveTo(px,YY(10**p));f.lineTo(W2-14*k,YY(10**p));f.stroke();f.fillText(p?'1e'+p:'1',8*k,YY(10**p)+4*k)}
+ for(const m of [1,8,16,32,48,64]){f.fillText(m,XX(m)-4*k,H2-8*k)}
+ for(const [arr,col] of [[d.ed,'#f778ba'],[d.ec,'#58a6ff']]){f.strokeStyle=col;f.lineWidth=2.4*k;f.beginPath();arr.forEach((e,i)=>i?f.lineTo(XX(i+1),YY(e)):f.moveTo(XX(i+1),YY(e)));f.stroke()}
+ f.fillStyle='#fff';f.beginPath();f.arc(XX(n),YY(d.ed[n-1]),4*k,0,7);f.fill();f.beginPath();f.arc(XX(n),YY(d.ec[n-1]),4*k,0,7);f.fill();
+ const firstUnder=(arr,t)=>arr.findIndex(e=>e<t)+1||'>64';
+ $('read').innerHTML=`<span>numbers needed for error under 0.01: DFT <b>${firstUnder(d.ed,0.01)}</b>, DCT <b>${firstUnder(d.ec,0.01)}</b></span><span>with ${n} numbers: DFT error <b>${rms(d.x,yf).toExponential(2)}</b>, DCT error <b>${rms(d.x,yc).toExponential(2)}</b></span>`;
+}
+function loop(){if(play){t=(t+0.0016)%1}if(sweep){const top=mode==='dct'?64:256;N=Math.min(top,N+(mode==='dct'?1:(N<32?1:N<96?2:4)));$('n').value=N;if(N>=top)sweep=false}mode==='dct'?drawSignal():draw();requestAnimationFrame(loop)}
+$('shape').onchange=e=>{shape=e.target.value};$('sig').onchange=e=>{sig=e.target.value};$('mode').onchange=e=>{mode=e.target.value;$('sigl').style.display=mode==='dct'?'':'none';$('shape').parentElement.style.display=mode==='dct'?'none':'';$('nlab').textContent=mode==='dct'?'numbers kept':'circles kept';$('t1').textContent=mode==='dct'?'Grey: 64 samples. Pink: rebuilt from the DFT. Blue: rebuilt from the DCT. Same count of numbers kept.':'Grey: the original. Pink: what the kept circles draw.';$('t2').textContent=mode==='dct'?'Error against numbers kept: DFT (pink) and DCT (blue), log scale':'Error against circles kept (log scales), all shapes; the current shape is bright'};$('n').oninput=e=>{N=+e.target.value;sweep=false};
 $('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};$('all').onclick=()=>{N=1;sweep=true};
 $('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
-const q=new URLSearchParams(location.search);if(q.has('shape')){shape=q.get('shape');$('shape').value=shape}if(q.has('n')){N=+q.get('n');$('n').value=N}
+const q=new URLSearchParams(location.search);if(q.has('shape')){shape=q.get('shape');$('shape').value=shape}if(q.has('n')){N=+q.get('n');$('n').value=N}if(q.get('mode')==='dct'){$('mode').value='dct';$('mode').onchange({target:$('mode')})}if(q.has('sig')){sig=q.get('sig');$('sig').value=sig}
 loop();
 </script></body></html>
