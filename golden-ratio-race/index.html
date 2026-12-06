@@ -24,8 +24,8 @@ canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border
 <div id="top">
 <label>first <input id="a" type="number" value="2" step="any"></label>
 <label>second <input id="b" type="number" value="7" step="any"></label>
-<label>steps <input id="n" type="range" min="2" max="40" value="14"><b class="v" id="nv"></b></label>
-<button id="fib">1, 1 (Fibonacci)</button><button id="luc">2, 1 (Lucas)</button><button id="rnd">Random</button><button id="neg">−5, 3</button><button id="fs">Full screen</button>
+<label>steps <input id="n" type="range" min="2" max="60" value="14"><b class="v" id="nv"></b></label>
+<button id="fib">1, 1 (Fibonacci)</button><button id="luc">2, 1 (Lucas)</button><button id="rnd">Random</button><button id="neg">−5, 3</button><button id="psi">1, −0.618… (the trap)</button><button id="fs">Full screen</button>
 </div>
 <div id="read"></div>
 <div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Fibonacci squares and the quarter-circle spiral</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Ratio of neighbours (top) and distance from φ on a log scale (bottom)</div></div></div>
@@ -76,10 +76,10 @@ function draw(){
  drawSquares();
  const c=$('c2'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,pad=46*k,top=24*k,h1=(H-top)*0.45,y2=top+h1+26*k,h2=H-y2-20*k;
  const X=i=>pad+i/(Math.max(1,r.length-1))*(W-pad-12*k);
- const lo=0.5,hi=3;const Y1=v=>top+h1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*h1;
+ const lo=-1,hi=3,PSI=(1-Math.sqrt(5))/2;const Y1=v=>top+h1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*h1;
  g.strokeStyle='#30363d';g.lineWidth=k;g.strokeRect(pad,top,W-pad-12*k,h1);g.strokeRect(pad,y2,W-pad-12*k,h2);
  g.strokeStyle='#f0c674';g.setLineDash([5*k,4*k]);g.beginPath();g.moveTo(pad,Y1(PHI));g.lineTo(W-12*k,Y1(PHI));g.stroke();g.setLineDash([]);
- g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.textAlign='right';g.fillText('φ',pad-6*k,Y1(PHI)+4*k);g.fillText('3',pad-6*k,top+10*k);g.fillText('0.5',pad-6*k,top+h1);
+ g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.textAlign='right';g.fillText('φ',pad-6*k,Y1(PHI)+4*k);g.fillText('3',pad-6*k,top+10*k);g.fillText('−1',pad-6*k,top+h1);g.fillText('ψ',pad-6*k,Y1(PSI)+4*k);g.strokeStyle='#30363d';g.setLineDash([3*k,4*k]);g.beginPath();g.moveTo(pad,Y1(PSI));g.lineTo(W-12*k,Y1(PSI));g.stroke();g.setLineDash([]);
  for(const [arr,col] of [[rf,'#8b949e'],[r,'#58a6ff']]){g.strokeStyle=col;g.lineWidth=2*k;g.beginPath();arr.forEach((v,i)=>{i?g.lineTo(X(i),Y1(v)):g.moveTo(X(i),Y1(v))});g.stroke();g.fillStyle=col;arr.forEach((v,i)=>{g.beginPath();g.arc(X(i),Y1(v),2.5*k,0,7);g.fill()})}
  const E=r.map(v=>Math.max(1e-17,Math.abs(v-PHI))),EF=rf.map(v=>Math.max(1e-17,Math.abs(v-PHI)));
  const Y2=v=>y2+(-Math.log10(v))/17*h2;
@@ -92,7 +92,7 @@ function draw(){
 }
 for(const id of ['a','b','n'])$(id).oninput=draw;
 const set=(a,b)=>{$('a').value=a;$('b').value=b;draw()};
-$('fib').onclick=()=>set(1,1);$('luc').onclick=()=>set(2,1);$('neg').onclick=()=>set(-5,3);$('rnd').onclick=()=>set(+(Math.random()*100).toFixed(2),+(Math.random()*100).toFixed(2));
+$('fib').onclick=()=>set(1,1);$('luc').onclick=()=>set(2,1);$('neg').onclick=()=>set(-5,3);$('psi').onclick=()=>{$('n').value=40;set(1,(1-Math.sqrt(5))/2)};$('rnd').onclick=()=>set(+(Math.random()*100).toFixed(2),+(Math.random()*100).toFixed(2));
 $('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
 addEventListener('resize',draw);draw();
 </script></body></html>
