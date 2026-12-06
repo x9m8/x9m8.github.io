@@ -1,0 +1,77 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: How Many Circles Does a Drawing Need? | x9m8</title>
+<meta name="description" content="Rebuild a shape from its biggest Fourier circles and measure what each extra circle buys: live error, share of the energy kept, and why a square needs far more circles than a heart.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:200px;accent-color:#58a6ff}
+select{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:5px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:2.5em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1.2fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1.15fr 1fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>shape <select id="shape"><option value="heart">Heart</option><option value="star">Star</option><option value="square">Square</option><option value="tri">Triangle</option><option value="bolt">Lightning bolt</option><option value="ellipse">Ellipse</option></select></label>
+<label>circles kept <input id="n" type="range" min="1" max="256" step="1" value="12"><b class="v" id="nv"></b></label>
+<button id="play">Pause</button><button id="all">Sweep 1 → 256</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Grey: the original. Pink: what the kept circles draw.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Error against circles kept (log scales), all shapes; the current shape is bright</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),M=512;
+let shape='heart',N=12,play=true,t=0,sweep=false;
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+function poly(v){const segs=[];let L=0;for(let i=0;i<v.length;i++){const a=v[i],b=v[(i+1)%v.length],l=Math.hypot(b[0]-a[0],b[1]-a[1]);segs.push([a,b,l]);L+=l}const out=[];for(let j=0;j<M;j++){let d=j/M*L;for(const [a,b,l] of segs){if(d<=l){out.push([a[0]+(b[0]-a[0])*d/l,a[1]+(b[1]-a[1])*d/l]);break}d-=l}}return out}
+const SH={
+ heart:()=>Array.from({length:M},(_,j)=>{const t=j/M*2*Math.PI;return[16*Math.sin(t)**3/17,(13*Math.cos(t)-5*Math.cos(2*t)-2*Math.cos(3*t)-Math.cos(4*t))/17]}),
+ star:()=>poly(Array.from({length:10},(_,i)=>{const r=i%2?0.42:1,a=Math.PI/2+i*Math.PI/5;return[r*Math.cos(a),r*Math.sin(a)]})),
+ square:()=>poly([[-0.8,-0.8],[0.8,-0.8],[0.8,0.8],[-0.8,0.8]]),
+ tri:()=>poly([[0,0.95],[-0.85,-0.6],[0.85,-0.6]]),
+ bolt:()=>poly([[0.1,1],[-0.55,0.05],[-0.05,0.05],[-0.35,-1],[0.55,0.15],[0.05,0.15],[0.45,1]]),
+ ellipse:()=>Array.from({length:M},(_,j)=>{const t=j/M*2*Math.PI;return[0.95*Math.cos(t),0.55*Math.sin(t)]})
+};
+function dft(p){const C=[];for(let k=0;k<M;k++){let re=0,im=0;for(let j=0;j<M;j++){const a=-2*Math.PI*k*j/M,x=p[j][0],y=p[j][1];re+=x*Math.cos(a)-y*Math.sin(a);im+=x*Math.sin(a)+y*Math.cos(a)}const f=k<=M/2?k:k-M;C.push({f,re:re/M,im:im/M,amp:Math.hypot(re,im)/M,ph:Math.atan2(im,re)})}return C.sort((a,b)=>b.amp-a.amp)}
+const cache={};function data(s){if(cache[s])return cache[s];const p=SH[s](),C=dft(p);const tot=C.reduce((a,c)=>a+c.amp*c.amp,0);
+ const err=[],energy=[];let acc=0;const rec=p.map(()=>[0,0]);
+ for(let n=1;n<=256;n++){const c=C[n-1];acc+=c.amp*c.amp;for(let j=0;j<M;j++){const a=2*Math.PI*c.f*j/M+c.ph;rec[j][0]+=c.amp*Math.cos(a);rec[j][1]+=c.amp*Math.sin(a)}
+  let e=0;for(let j=0;j<M;j++)e+=(rec[j][0]-p[j][0])**2+(rec[j][1]-p[j][1])**2;err.push(Math.sqrt(e/M));energy.push(acc/tot)}
+ return cache[s]={p,C,err,energy}}
+function draw(){
+ const d=data(shape);$('nv').textContent=N;
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,S=Math.min(W,H)*0.36,cx=W/2,cy=H/2+10*k;
+ g.strokeStyle='#484f58';g.lineWidth=2*k;g.beginPath();d.p.forEach((q,i)=>i?g.lineTo(cx+q[0]*S,cy-q[1]*S):g.moveTo(cx+q[0]*S,cy-q[1]*S));g.closePath();g.stroke();
+ const keep=d.C.slice(0,N).slice().sort((a,b)=>Math.abs(a.f)-Math.abs(b.f)||b.amp-a.amp);
+ const at=tt=>{let x=0,y=0;for(const c of keep){const a=2*Math.PI*c.f*tt+c.ph;x+=c.amp*Math.cos(a);y+=c.amp*Math.sin(a)}return[x,y]};
+ g.strokeStyle='#f778ba';g.lineWidth=2.6*k;g.shadowColor='#f778ba';g.shadowBlur=8*k;g.beginPath();for(let i=0;i<=600;i++){const q=at(i/600);i?g.lineTo(cx+q[0]*S,cy-q[1]*S):g.moveTo(cx+q[0]*S,cy-q[1]*S)}g.stroke();g.shadowBlur=0;
+ let x=0,y=0;g.lineWidth=k;for(const c of keep){const a=2*Math.PI*c.f*t+c.ph;g.strokeStyle='rgba(139,148,158,.35)';g.beginPath();g.arc(cx+x*S,cy-y*S,c.amp*S,0,7);g.stroke();const nx=x+c.amp*Math.cos(a),ny=y+c.amp*Math.sin(a);g.strokeStyle='#c9d1d9';g.beginPath();g.moveTo(cx+x*S,cy-y*S);g.lineTo(cx+nx*S,cy-ny*S);g.stroke();x=nx;y=ny}
+ g.fillStyle='#fff';g.beginPath();g.arc(cx+x*S,cy-y*S,3.5*k,0,7);g.fill();
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,pad=48*k,top=28*k,bot=H2-26*k;
+ const X=n=>pad+Math.log2(n)/8*(W2-pad-14*k),lo=-4,hi=0,Y=e=>top+(hi-Math.max(lo,Math.min(hi,Math.log10(e))))/(hi-lo)*(bot-top);
+ f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
+ for(let p=0;p<=8;p++){const n=2**p;f.beginPath();f.moveTo(X(n),top);f.lineTo(X(n),bot);f.stroke();f.fillText(n,X(n)-4*k,H2-8*k)}
+ for(let p=lo;p<=hi;p++){f.beginPath();f.moveTo(pad,Y(10**p));f.lineTo(W2-14*k,Y(10**p));f.stroke();f.fillText(p?'1e'+p:'1',8*k,Y(10**p)+4*k)}
+ const cols={heart:'#f778ba',star:'#f0c674',square:'#58a6ff',tri:'#3fb950',bolt:'#d2a8ff',ellipse:'#ffa657'};
+ for(const s of Object.keys(SH)){const dd=data(s);f.strokeStyle=cols[s]+(s===shape?'':'55');f.lineWidth=(s===shape?2.8:1.4)*k;f.beginPath();dd.err.forEach((e,i)=>i?f.lineTo(X(i+1),Y(e)):f.moveTo(X(i+1),Y(e)));f.stroke()}
+ f.fillStyle='#fff';f.beginPath();f.arc(X(N),Y(d.err[N-1]),5*k,0,7);f.fill();
+ const n99=d.energy.findIndex(e=>e>=0.999)+1,e01=d.err.findIndex(e=>e<0.01)+1;
+ $('read').innerHTML=`<span>error (RMS gap, shape ≈ 2 units wide) <b>${d.err[N-1].toExponential(2)}</b></span><span>energy kept <b>${(d.energy[N-1]*100).toFixed(3)}%</b></span><span>circles for 99.9% energy <b>${n99||'>256'}</b></span><span>circles for error under 0.01 <b>${e01||'>256'}</b></span><span>numbers stored <b>${N*3}</b> vs <b>${M*2}</b> points</span>`;
+}
+function loop(){if(play){t=(t+0.0016)%1}if(sweep){N=Math.min(256,N+(N<32?1:N<96?2:4));$('n').value=N;if(N>=256)sweep=false}draw();requestAnimationFrame(loop)}
+$('shape').onchange=e=>{shape=e.target.value};$('n').oninput=e=>{N=+e.target.value;sweep=false};
+$('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};$('all').onclick=()=>{N=1;sweep=true};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+const q=new URLSearchParams(location.search);if(q.has('shape')){shape=q.get('shape');$('shape').value=shape}if(q.has('n')){N=+q.get('n');$('n').value=N}
+loop();
+</script></body></html>

@@ -1,0 +1,71 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Every Cube Move Is a Clock of Circles | x9m8</title>
+<meta name="description" content="Type any Rubik's cube move sequence and see the permutation it makes: every sticker's cycle drawn on the net, the cycle lengths, and how many repeats bring the cube home (R U needs 105).">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+input[type=text]{width:220px;background:#010409;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 8px;font:15px ui-monospace,monospace}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 10px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+#plots{flex:1;display:grid;grid-template-rows:1.3fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{font-size:13px}#read b{color:#f0883e;font-variant-numeric:tabular-nums}
+#big{font-size:22px;font-weight:700;color:#f0c674}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1.3fr 1fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>moves <input id="seq" type="text" value="R U"></label>
+<button data-s="R">R</button><button data-s="R U">R U</button><button data-s="R U R' U'">R U R' U'</button><button data-s="R2 U2">R2 U2</button><button data-s="R U2 D' B D'">R U2 D' B D'</button><button data-s="F R U R' U' F'">F R U R' U' F'</button>
+<button id="rep">Apply once more</button><button id="home">Run to solved</button><button id="reset">Reset</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">The cube after the sequence is applied <span id="cnt">0</span> times. Rings: where each moving sticker travels.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Cycle lengths of the sequence (each bar is one cycle)</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+const FACES={U:[0,1,0],D:[0,-1,0],R:[1,0,0],L:[-1,0,0],F:[0,0,1],B:[0,0,-1]};
+const COL={U:'#f0f0f0',D:'#ffd500',F:'#1fa74a',B:'#1e5bd6',R:'#e0301e',L:'#ff7d1a'};
+const slots=[];for(const [f,n] of Object.entries(FACES)){for(const a of [-1,0,1])for(const b of [-1,0,1]){const p=n.map(v=>v);const free=[0,1,2].filter(i=>n[i]===0);p[free[0]]=a;p[free[1]]=b;slots.push({f,p,n})}}
+const key=(p,n)=>p.join(',')+'|'+n.join(',');const index={};slots.forEach((s,i)=>index[key(s.p,s.n)]=i);
+function rot(v,ax,s){// rotate integer vector v by s*90° about coordinate axis ax (0,1,2), right-hand rule
+ const [x,y,z]=v;if(ax===0)return s>0?[x,-z,y]:[x,z,-y];if(ax===1)return s>0?[z,y,-x]:[-z,y,x];return s>0?[-y,x,z]:[y,-x,z]}
+function movePerm(face,turns){const n=FACES[face],ax=n.findIndex(v=>v!==0),sgn=n[ax];const perm=slots.map((_,i)=>i);
+ for(let t=0;t<((turns%4)+4)%4;t++){const next=perm.slice();for(let i=0;i<54;i++){const s=slots[perm[i]];if(s.p[ax]!==sgn)continue;const p=rot(s.p,ax,-sgn),nn=rot(s.n,ax,-sgn);next[i]=index[key(p,nn)]}for(let i=0;i<54;i++)perm[i]=next[i]}return perm}
+// perm[i] = slot where the sticker that started in slot i ends up
+function compose(a,b){return a.map(x=>b[x])}// first a then b
+function parse(str){const toks=str.trim().replace(/’/g,"'").split(/\s+/).filter(Boolean);let P=slots.map((_,i)=>i);const bad=[];
+ for(const t of toks){const m=t.match(/^([URFDLB])(2|'|2')?$/i);if(!m){bad.push(t);continue}const f=m[1].toUpperCase(),turns=m[2]==="'"?3:m[2]?2:1;P=compose(P,movePerm(f,turns))}return{P,bad,n:toks.length}}
+function cycles(P){const seen=new Array(54).fill(false),out=[];for(let i=0;i<54;i++){if(seen[i])continue;const c=[];let j=i;while(!seen[j]){seen[j]=true;c.push(j);j=P[j]}if(c.length>1)out.push(c)}return out}
+const gcd=(a,b)=>b?gcd(b,a%b):a,lcm=(a,b)=>a/gcd(a,b)*b;
+const NET={U:[1,0],L:[0,1],F:[1,1],R:[2,1],B:[3,1],D:[1,2]};
+function cell(s){const [x,y,z]=s.p;let c,r;switch(s.f){case'U':c=x+1;r=z+1;break;case'D':c=x+1;r=1-z;break;case'F':c=x+1;r=1-y;break;case'B':c=1-x;r=1-y;break;case'R':c=1-z;r=1-y;break;case'L':c=z+1;r=1-y;break}return[NET[s.f][0]*3+c,NET[s.f][1]*3+r]}
+let cur={P:slots.map((_,i)=>i),bad:[],n:0},state=slots.map((_,i)=>i),count=0,running=false;
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+function draw(){
+ const cyc=cycles(cur.P),ord=cyc.reduce((a,c)=>lcm(a,c.length),1),moved=cyc.reduce((a,c)=>a+c.length,0);
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,u=Math.min((W-20*k)/12,(H-40*k)/9),ox=(W-12*u)/2,oy=(H-9*u)/2+12*k;
+ const where=new Array(54);state.forEach((slot,orig)=>where[slot]=orig);// which original sticker sits in each slot
+ for(let s=0;s<54;s++){const [cx,cy]=cell(slots[s]),orig=where[s];g.fillStyle=COL[slots[orig].f];g.beginPath();g.roundRect(ox+cx*u+2*k,oy+cy*u+2*k,u-4*k,u-4*k,4*k);g.fill()}
+ const hues=cyc.map((_,i)=>`hsl(${(i*137)%360} 85% 60%)`);
+ cyc.forEach((cy,ci)=>{g.strokeStyle=hues[ci];g.lineWidth=2*k;g.globalAlpha=0.9;for(let j=0;j<cy.length;j++){const a=cell(slots[cy[j]]),b=cell(slots[cy[(j+1)%cy.length]]);const ax=ox+(a[0]+0.5)*u,ay=oy+(a[1]+0.5)*u,bx=ox+(b[0]+0.5)*u,by=oy+(b[1]+0.5)*u;const mx=(ax+bx)/2+(by-ay)*0.15,my=(ay+by)/2-(bx-ax)*0.15;g.beginPath();g.moveTo(ax,ay);g.quadraticCurveTo(mx,my,bx,by);g.stroke();const ang=Math.atan2(by-my,bx-mx);g.beginPath();g.moveTo(bx,by);g.lineTo(bx-7*k*Math.cos(ang-0.4),by-7*k*Math.sin(ang-0.4));g.lineTo(bx-7*k*Math.cos(ang+0.4),by-7*k*Math.sin(ang+0.4));g.fill&&(g.fillStyle=hues[ci],g.fill())}g.globalAlpha=1});
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,pad=20*k,top=30*k;const lens=cyc.map(c=>c.length).sort((a,b)=>b-a),mx=Math.max(1,...lens),bw=Math.min(36*k,(W2-2*pad)/Math.max(1,lens.length));
+ lens.forEach((l,i)=>{const h=(H2-top-30*k)*l/mx;f.fillStyle=`hsl(${200+l*12} 70% 58%)`;f.fillRect(pad+i*bw+2*k,H2-24*k-h,bw-4*k,h);f.fillStyle='#e6edf3';f.font=(11*k)+'px system-ui';f.textAlign='center';f.fillText(l,pad+i*bw+bw/2,H2-24*k-h-4*k)});
+ const hist={};lens.forEach(l=>hist[l]=(hist[l]||0)+1);
+ $('read').innerHTML=`${cur.bad.length?`<span style="color:#f85149">Ignored: ${cur.bad.join(' ')} </span>`:''}<span id="big">${ord.toLocaleString()}</span> repeats bring the cube home &nbsp;·&nbsp; stickers moved <b>${moved} of 54</b> &nbsp;·&nbsp; cycles <b>${Object.entries(hist).map(([l,n])=>n+'×'+l).join(' + ')||'none'}</b> &nbsp;·&nbsp; order = lcm(${Object.keys(hist).join(', ')||'1'}) &nbsp;·&nbsp; applied <b>${count}</b> times${count&&state.every((v,i)=>v===i)?' <b style="color:#3fb950">— solved</b>':''}`;
+ $('cnt').textContent=count;
+}
+function setSeq(s){$('seq').value=s;cur=parse(s);state=slots.map((_,i)=>i);count=0;running=false;draw()}
+$('seq').oninput=e=>{cur=parse(e.target.value);state=slots.map((_,i)=>i);count=0;draw()};
+document.querySelectorAll('button[data-s]').forEach(b=>b.onclick=()=>setSeq(b.dataset.s));
+$('rep').onclick=()=>{state=state.map(s=>cur.P[s]);count++;draw()};
+$('reset').onclick=()=>{state=slots.map((_,i)=>i);count=0;running=false;draw()};
+$('home').onclick=()=>{running=!running;const tick=()=>{if(!running)return;state=state.map(s=>cur.P[s]);count++;draw();if(state.every((v,i)=>v===i)){running=false;return}setTimeout(tick,Math.max(15,600/Math.sqrt(count+1)))};tick()};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+const q=new URLSearchParams(location.search);setSeq(q.get('s')||'R U');addEventListener('resize',draw);
+window.__order=s=>{const P=parse(s).P;return cycles(P).reduce((a,c)=>lcm(a,c.length),1)};
+</script></body></html>

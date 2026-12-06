@@ -1,0 +1,98 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Any Two Numbers Find 1.618 | x9m8</title>
+<meta name="description" content="Pick any two starting numbers, keep adding the last two, and watch the ratio of neighbours lock onto the golden ratio. Fibonacci squares, the spiral, and the error shrinking by φ² every step.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:170px;accent-color:#58a6ff}
+input[type=number]{width:90px;background:#010409;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:5px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:2.5em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{font-size:13px;font-variant-numeric:tabular-nums;overflow-x:auto;white-space:nowrap}
+#read b{color:#f0883e}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1fr 1.2fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>first <input id="a" type="number" value="2" step="any"></label>
+<label>second <input id="b" type="number" value="7" step="any"></label>
+<label>steps <input id="n" type="range" min="2" max="40" value="14"><b class="v" id="nv"></b></label>
+<button id="fib">1, 1 (Fibonacci)</button><button id="luc">2, 1 (Lucas)</button><button id="rnd">Random</button><button id="neg">−5, 3</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Fibonacci squares and the quarter-circle spiral</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Ratio of neighbours (top) and distance from φ on a log scale (bottom)</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);const PHI=(1+Math.sqrt(5))/2;
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+function seq(a,b,n){const s=[a,b];while(s.length<n)s.push(s[s.length-1]+s[s.length-2]);return s}
+function drawSquares(){
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,F=seq(1,1,10);
+ // build tiling: place squares spiralling counter-clockwise
+ let x=0,y=0,w=1,h=1;const sq=[[0,0,1,0]];// x,y,size,dir
+ let bx0=0,by0=0,bx1=1,by1=1;
+ for(let i=1;i<F.length;i++){const s=F[i];const d=i%4;let sx,sy;
+  if(d===1){sx=bx1;sy=by0;bx1+=s;by1=Math.max(by1,by0+s)}
+  else if(d===2){sx=bx0;sy=by1;by1+=s}
+  else if(d===3){sx=bx0-s;sy=by0;bx0-=s}
+  else {sx=bx0;sy=by0-s;by0-=s}
+  sq.push([sx,sy,s,d])}
+ const BW=bx1-bx0,BH=by1-by0,S=Math.min((W-30*k)/BW,(H-40*k)/BH),ox=(W-BW*S)/2-bx0*S,oy=(H-BH*S)/2+14*k-by0*S;
+ for(let i=0;i<sq.length;i++){const [sx,sy,s,d]=sq[i];g.fillStyle=`hsl(${205+i*3} 55% ${16+i*1.5}%)`;g.strokeStyle='#58a6ff';g.lineWidth=1.2*k;g.fillRect(ox+sx*S,oy+sy*S,s*S,s*S);g.strokeRect(ox+sx*S,oy+sy*S,s*S,s*S);
+  if(s*S>18*k){g.fillStyle='#e6edf3';g.font=`600 ${Math.min(s*S*0.35,40*k)}px system-ui`;g.textAlign='center';g.textBaseline='middle';g.fillText(s,ox+(sx+s/2)*S,oy+(sy+s/2)*S)}}
+ const boxes=[];{let b=[sq[0][0],sq[0][1],sq[0][0]+1,sq[0][1]+1];boxes.push(b.slice());for(let i=1;i<sq.length;i++){const q=sq[i];b=[Math.min(b[0],q[0]),Math.min(b[1],q[1]),Math.max(b[2],q[0]+q[2]),Math.max(b[3],q[1]+q[2])];boxes.push(b.slice())}}
+ // spiral: each arc is centred on a corner of its square and joins two neighbouring corners; search for a continuous chain
+ const corners=q=>[[q[0],q[1]],[q[0]+q[2],q[1]],[q[0]+q[2],q[1]+q[2]],[q[0],q[1]+q[2]]];
+ const eq=(u,v)=>Math.abs(u[0]-v[0])<1e-9&&Math.abs(u[1]-v[1])<1e-9;
+ let best=null;
+ for(let c0=0;c0<4&&!best;c0++)for(let e0=0;e0<2&&!best;e0++){
+  const C=corners(sq[0]),cen=C[c0],ends=[C[(c0+1)%4],C[(c0+3)%4]];let start=ends[e0],P=ends[1-e0];const arcs=[[cen,start,P,sq[0][2]]];let ok=true;
+  for(let i=1;i<sq.length&&ok;i++){const Q=corners(sq[i]);let found=null;
+   for(let j=0;j<4;j++){const adj=[Q[(j+1)%4],Q[(j+3)%4]];const m=adj.findIndex(v=>eq(v,P));if(m<0)continue;
+    const bb=boxes[i-1],c=Q[j];// the centre sits on the edge shared with everything drawn so far, so the arc bulges outward
+    const onB=(c[0]>=bb[0]-1e-9&&c[0]<=bb[2]+1e-9&&c[1]>=bb[1]-1e-9&&c[1]<=bb[3]+1e-9);
+    if(onB)found=[c,P,adj[1-m]]}
+   if(!found){ok=false;break}arcs.push([found[0],found[1],found[2],sq[i][2]]);P=found[2]}
+  if(ok&&arcs.length===sq.length){// check smoothness: consecutive centres collinear with the joint
+   let smooth=true;for(let i=1;i<arcs.length;i++){const [c1,,j1]=arcs[i-1],[c2]=arcs[i];const cr=(j1[0]-c1[0])*(c2[1]-c1[1])-(j1[1]-c1[1])*(c2[0]-c1[0]);if(Math.abs(cr)>1e-6)smooth=false}
+   if(smooth)best=arcs}}
+ if(best){g.strokeStyle='#f0c674';g.lineWidth=2.5*k;g.beginPath();
+  for(const [c0,p0,p1,s] of best){const a0=Math.atan2(p0[1]-c0[1],p0[0]-c0[0]),a1=Math.atan2(p1[1]-c0[1],p1[0]-c0[0]);let d=a1-a0;while(d>Math.PI)d-=2*Math.PI;while(d<-Math.PI)d+=2*Math.PI;
+   for(let t=0;t<=24;t++){const a=a0+d*t/24,x=ox+(c0[0]+s*Math.cos(a))*S,y=oy+(c0[1]+s*Math.sin(a))*S;g.lineTo(x,y)}}
+  g.stroke()}
+}
+function draw(){
+ const a=+$('a').value,b=+$('b').value,n=+$('n').value;$('nv').textContent=n;
+ const s=seq(a,b,n+1);const r=[];for(let i=1;i<s.length;i++)r.push(s[i-1]===0?NaN:s[i]/s[i-1]);
+ const f=seq(1,1,n+1),rf=[];for(let i=1;i<f.length;i++)rf.push(f[i]/f[i-1]);
+ drawSquares();
+ const c=$('c2'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,pad=46*k,top=24*k,h1=(H-top)*0.45,y2=top+h1+26*k,h2=H-y2-20*k;
+ const X=i=>pad+i/(Math.max(1,r.length-1))*(W-pad-12*k);
+ const lo=0.5,hi=3;const Y1=v=>top+h1-(Math.min(hi,Math.max(lo,v))-lo)/(hi-lo)*h1;
+ g.strokeStyle='#30363d';g.lineWidth=k;g.strokeRect(pad,top,W-pad-12*k,h1);g.strokeRect(pad,y2,W-pad-12*k,h2);
+ g.strokeStyle='#f0c674';g.setLineDash([5*k,4*k]);g.beginPath();g.moveTo(pad,Y1(PHI));g.lineTo(W-12*k,Y1(PHI));g.stroke();g.setLineDash([]);
+ g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.textAlign='right';g.fillText('φ',pad-6*k,Y1(PHI)+4*k);g.fillText('3',pad-6*k,top+10*k);g.fillText('0.5',pad-6*k,top+h1);
+ for(const [arr,col] of [[rf,'#8b949e'],[r,'#58a6ff']]){g.strokeStyle=col;g.lineWidth=2*k;g.beginPath();arr.forEach((v,i)=>{i?g.lineTo(X(i),Y1(v)):g.moveTo(X(i),Y1(v))});g.stroke();g.fillStyle=col;arr.forEach((v,i)=>{g.beginPath();g.arc(X(i),Y1(v),2.5*k,0,7);g.fill()})}
+ const E=r.map(v=>Math.max(1e-17,Math.abs(v-PHI))),EF=rf.map(v=>Math.max(1e-17,Math.abs(v-PHI)));
+ const Y2=v=>y2+(-Math.log10(v))/17*h2;
+ for(let p=0;p<=16;p+=4){g.fillText(p?'1e−'+p:'1',pad-6*k,Y2(Math.pow(10,-p))+4*k);g.strokeStyle='#21262d';g.beginPath();g.moveTo(pad,Y2(Math.pow(10,-p)));g.lineTo(W-12*k,Y2(Math.pow(10,-p)));g.stroke()}
+ for(const [arr,col] of [[EF,'#8b949e'],[E,'#f0883e']]){g.strokeStyle=col;g.lineWidth=2*k;g.beginPath();arr.forEach((v,i)=>{i?g.lineTo(X(i),Y2(v)):g.moveTo(X(i),Y2(v))});g.stroke()}
+ g.textAlign='left';g.fillStyle='#58a6ff';g.fillText('your sequence',pad+8*k,top+14*k);g.fillStyle='#8b949e';g.fillText('Fibonacci (grey)',pad+110*k,top+14*k);g.fillStyle='#f0883e';g.fillText('|ratio − φ|, floor 10⁻¹⁶ = double precision',pad+8*k,y2+14*k);
+ let shrink=[];for(let i=3;i<Math.min(E.length,12);i++)if(E[i]>1e-14&&E[i-1]>1e-14)shrink.push(E[i-1]/E[i]);
+ const avg=shrink.length?shrink.reduce((x,y)=>x+y,0)/shrink.length:NaN;
+ $('read').innerHTML=`terms: <b>${s.slice(0,Math.min(s.length,16)).map(v=>+v.toPrecision(10)).join(', ')}${s.length>16?', …':''}</b><br>last ratio <b>${r[r.length-1].toPrecision(12)}</b> &nbsp; φ = <b>${PHI.toPrecision(12)}</b> &nbsp; error shrinks per step by about <b>${isFinite(avg)?avg.toFixed(3):'—'}</b> (φ² = 2.618)`;
+}
+for(const id of ['a','b','n'])$(id).oninput=draw;
+const set=(a,b)=>{$('a').value=a;$('b').value=b;draw()};
+$('fib').onclick=()=>set(1,1);$('luc').onclick=()=>set(2,1);$('neg').onclick=()=>set(-5,3);$('rnd').onclick=()=>set(+(Math.random()*100).toFixed(2),+(Math.random()*100).toFixed(2));
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+addEventListener('resize',draw);draw();
+</script></body></html>

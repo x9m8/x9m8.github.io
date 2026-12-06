@@ -1,0 +1,69 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: What an Extra Decimal Place Buys | x9m8</title>
+<meta name="description" content="Thirteen double pendulums start from the same angle measured to 1, 2, 3 … 12 more decimal places. Each extra digit buys the same few seconds of prediction, no more. Live horizon plot and Lyapunov estimate.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:170px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:3.5em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1fr 1fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>upper arm start <input id="a1" type="range" min="30" max="180" step="1" value="120"><b class="v" id="a1v"></b></label>
+<label>lower arm start <input id="a2" type="range" min="-180" max="180" step="1" value="-20"><b class="v" id="a2v"></b></label>
+<label>speed <input id="sp" type="range" min="0.25" max="4" step="0.25" value="1"><b class="v" id="spv"></b></label>
+<button id="go">Restart</button><button id="play">Pause</button><button id="fast">Jump to the end</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">13 pendulums: the start angle known to 1 … 12 extra decimal places. Grey until each one breaks away.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Seconds until each copy is more than 1 radian off, against how many decimal places it shares</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),g=9.81,DT=0.002,K=12,TMAX=80,THR=1;
+let A1=120,A2=-20,SP=1,play=true,T=0,sys=[],horizon=[];
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+function deriv(s){const [t1,t2,w1,w2]=s,d=t1-t2,den=3-Math.cos(2*d);// m1=m2=1, L1=L2=1
+ const a1=(-g*3*Math.sin(t1)-g*Math.sin(t1-2*t2)-2*Math.sin(d)*(w2*w2+w1*w1*Math.cos(d)))/den;
+ const a2=(2*Math.sin(d)*(w1*w1*2+g*2*Math.cos(t1)+w2*w2*Math.cos(d)))/den;return[w1,w2,a1,a2]}
+function rk(s,h){const k1=deriv(s),s2=s.map((v,i)=>v+h/2*k1[i]),k2=deriv(s2),s3=s.map((v,i)=>v+h/2*k2[i]),k3=deriv(s3),s4=s.map((v,i)=>v+h*k3[i]),k4=deriv(s4);return s.map((v,i)=>v+h/6*(k1[i]+2*k2[i]+2*k3[i]+k4[i]))}
+function wrap(a){a=(a+Math.PI)%(2*Math.PI);if(a<0)a+=2*Math.PI;return a-Math.PI}
+function reset(){const D=Math.PI/180;sys=[[A1*D,A2*D,0,0]];for(let k=1;k<=K;k++)sys.push([A1*D+10**-k,A2*D,0,0]);horizon=new Array(K+1).fill(null);T=0}
+function stepAll(n){for(let i=0;i<n&&T<TMAX;i++){for(let j=0;j<sys.length;j++)sys[j]=rk(sys[j],DT);T+=DT;
+  for(let k=1;k<=K;k++)if(horizon[k]===null){const d=Math.abs(wrap(sys[k][0]-sys[0][0]))+Math.abs(wrap(sys[k][1]-sys[0][1]));if(d>THR)horizon[k]=T}}}
+function fitLine(){const pts=[];for(let k=1;k<=K;k++)if(horizon[k]!==null)pts.push([k,horizon[k]]);if(pts.length<3)return null;const n=pts.length,mx=pts.reduce((a,p)=>a+p[0],0)/n,my=pts.reduce((a,p)=>a+p[1],0)/n;let sxy=0,sxx=0;for(const [x,y] of pts){sxy+=(x-mx)*(y-my);sxx+=(x-mx)**2}const m=sxy/sxx;return{m,b:my-m*mx,n}}
+function draw(){
+ $('a1v').textContent=A1+'°';$('a2v').textContent=A2+'°';$('spv').textContent=SP+'×';
+ const c=$('c1'),ctx=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,ox=W/2,oy=H*0.45,R=Math.min(W,H)*0.21;
+ for(let j=sys.length-1;j>=0;j--){const [t1,t2]=sys[j];const x1=ox+R*Math.sin(t1),y1=oy+R*Math.cos(t1),x2=x1+R*Math.sin(t2),y2=y1+R*Math.cos(t2);
+  const broke=j>0&&horizon[j]!==null;ctx.strokeStyle=j===0?'#e6edf3':broke?`hsla(${(j*29)%360},85%,62%,.85)`:'rgba(139,148,158,.35)';ctx.lineWidth=(j===0?2.4:1.4)*k;ctx.beginPath();ctx.moveTo(ox,oy);ctx.lineTo(x1,y1);ctx.lineTo(x2,y2);ctx.stroke();
+  ctx.fillStyle=ctx.strokeStyle;ctx.beginPath();ctx.arc(x2,y2,(j===0?7:4)*k,0,7);ctx.fill()}
+ ctx.fillStyle='#8b949e';ctx.font=(12*k)+'px system-ui';ctx.fillText(`t = ${T.toFixed(2)} s`,12*k,H-12*k);
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,px=46*k,top=30*k,bot=H2-28*k;
+ const hm=Math.max(10,...horizon.filter(v=>v!==null).map(v=>v*1.15));const X=d=>px+(d-0.5)/(K)*(W2-px-14*k),Y=s=>bot-s/hm*(bot-top);
+ f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
+ for(let d=1;d<=K;d++){f.fillText(d,X(d)-3*k,H2-10*k)}f.fillText('decimal places shared →',W2-170*k,top+14*k);
+ for(let s=0;s<=hm;s+=hm>40?10:5){f.beginPath();f.moveTo(px,Y(s));f.lineTo(W2-14*k,Y(s));f.stroke();f.fillText(s+' s',8*k,Y(s)+4*k)}
+ const L=fitLine();if(L){f.strokeStyle='#f0c674';f.setLineDash([6*k,5*k]);f.lineWidth=1.6*k;f.beginPath();f.moveTo(X(1),Y(L.m*1+L.b));f.lineTo(X(K),Y(L.m*K+L.b));f.stroke();f.setLineDash([])}
+ for(let d=1;d<=K;d++){const h=horizon[d];if(h===null){f.strokeStyle='rgba(139,148,158,.5)';f.beginPath();f.moveTo(X(d),Y(0));f.lineTo(X(d),Y(Math.min(T,hm)));f.stroke();continue}f.fillStyle=`hsl(${(d*29)%360},85%,62%)`;f.beginPath();f.arc(X(d),Y(h),6*k,0,7);f.fill()}
+ const done=horizon.slice(1).filter(v=>v!==null).length;
+ $('read').innerHTML=`<span>copies broken away <b>${done} of ${K}</b></span>`+(L?`<span>each extra decimal place buys <b>${L.m.toFixed(2)} s</b></span><span>implied growth rate λ = ln 10 / that <b>${(Math.log(10)/L.m).toFixed(2)} per second</b> (gap ×<b>${Math.exp(Math.log(10)/L.m).toFixed(1)}</b> each second)</span>`:'<span>waiting for three copies to break away…</span>')+(T>=TMAX?'<span>stopped at 80 s</span>':'');
+}
+let last=performance.now();function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(play)stepAll(Math.round(dt*SP/DT));draw();requestAnimationFrame(loop)}
+$('a1').oninput=e=>{A1=+e.target.value;reset()};$('a2').oninput=e=>{A2=+e.target.value;reset()};$('sp').oninput=e=>{SP=+e.target.value};
+$('go').onclick=reset;$('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};
+$('fast').onclick=()=>{stepAll(Math.round((TMAX-T)/DT))};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+reset();requestAnimationFrame(loop);
+window.__end=()=>{stepAll(Math.round((TMAX-T)/DT));const L=fitLine();return {h:horizon.map(v=>v&&+v.toFixed(2)),slope:L&&L.m}};
+</script></body></html>

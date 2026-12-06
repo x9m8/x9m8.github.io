@@ -1,0 +1,68 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Twenty Questions for a Million | x9m8</title>
+<meta name="description" content="Find one entry in a sorted list of up to a billion. Race binary search against checking one by one, play the guessing game yourself, and see why doubling the list adds exactly one question.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 16px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:200px;accent-color:#58a6ff}
+input[type=number]{width:140px;background:#010409;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:5px}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:7em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1.3fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+#game{display:flex;flex-wrap:wrap;gap:8px;align-items:center;font-size:13px}
+#msg{color:#f0c674}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+</style></head><body><div id="app">
+<div id="top">
+<label>list size <input id="n" type="range" min="1" max="9" step="0.01" value="6"><b class="v" id="nv"></b></label>
+<button id="go">New target</button><button id="step">One probe</button><button id="run">Run</button><button id="fs">Full screen</button>
+</div>
+<div id="game"><b>Your turn:</b> I picked a whole number from 1 to <span id="gmax"></span>. <input id="guess" type="number" placeholder="your guess"><button id="try">Guess</button><button id="gnew">New game</button><span id="msg"></span></div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">The surviving interval, probe by probe (each row zooms into the half that is left)</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Worst-case checks: one by one (orange) against binary search (blue), log scale</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let N=1e6,target=0,lo=0,hi=0,probes=[],running=false,G={max:1000,secret:0,n:0,lo:1,hi:1000};
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+const fmt=x=>Math.round(x).toLocaleString();
+function newTarget(){target=Math.floor(Math.random()*N);lo=0;hi=N-1;probes=[{lo,hi,mid:null}];running=false}
+function probe(){if(lo>hi||probes[probes.length-1].found)return;const mid=Math.floor((lo+hi)/2);let res;if(mid===target)res='hit';else if(mid<target){res='low';lo=mid+1}else{res='high';hi=mid-1}probes.push({lo,hi,mid,res,found:res==='hit'})}
+function draw(){
+ $('nv').textContent=fmt(N);const worst=Math.floor(Math.log2(N))+1;
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,pad=18*k,top=28*k,rows=Math.min(probes.length,32),rh=Math.min(26*k,(H-top-10*k)/Math.max(rows,1));
+ const start=Math.max(0,probes.length-rows);
+ for(let r=0;r<rows;r++){const p=probes[start+r],prev=start+r>0?probes[start+r-1]:{lo:0,hi:N-1};const y=top+r*rh,span=Math.max(1,prev.hi-prev.lo+1),X=v=>pad+(v-prev.lo)/span*(W-2*pad);
+  g.fillStyle='#161b22';g.fillRect(pad,y+3*k,W-2*pad,rh-6*k);
+  if(p.hi>=p.lo){g.fillStyle='#1f6feb';g.fillRect(X(p.lo),y+3*k,Math.max(2*k,X(p.hi+1)-X(p.lo)),rh-6*k)}
+  if(p.mid!==null){g.fillStyle=p.found?'#3fb950':'#f0c674';g.fillRect(X(p.mid)-1.5*k,y,3*k,rh)}
+  if(target>=prev.lo&&target<=prev.hi){g.fillStyle='#f85149';g.beginPath();g.arc(X(target+0.5),y+rh/2,3*k,0,7);g.fill()}
+  g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.fillText(`#${start+r} left ${fmt(Math.max(0,p.hi-p.lo+1))}${p.res?(p.res==='hit'?'  found':p.res==='low'?'  (probe too small)':'  (probe too big)'):''}`,pad+4*k,y+rh/2+4*k)}
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,px=52*k,top2=26*k,bot=H2-24*k,X=e=>px+(e-0)/9*(W2-px-12*k),Y=v=>bot-Math.log10(Math.max(1,v))/9*(bot-top2);
+ f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
+ for(let e=0;e<=9;e++){f.beginPath();f.moveTo(X(e),top2);f.lineTo(X(e),bot);f.stroke();f.fillText('10'+'⁰¹²³⁴⁵⁶⁷⁸⁹'[e],X(e)-6*k,H2-8*k);f.fillText(e?'1e'+e:'1',8*k,Y(10**e)+4*k);f.beginPath();f.moveTo(px,Y(10**e));f.lineTo(W2-12*k,Y(10**e));f.stroke()}
+ f.lineWidth=2.5*k;f.strokeStyle='#f0883e';f.beginPath();for(let i=0;i<=200;i++){const e=9*i/200;i?f.lineTo(X(e),Y(10**e)):f.moveTo(X(e),Y(10**e))}f.stroke();
+ f.strokeStyle='#58a6ff';f.beginPath();for(let i=0;i<=900;i++){const e=9*i/900,v=Math.floor(Math.log2(10**e))+1;i?f.lineTo(X(e),Y(v)):f.moveTo(X(e),Y(v))}f.stroke();
+ f.fillStyle='#fff';f.beginPath();f.arc(X(Math.log10(N)),Y(worst),5*k,0,7);f.fill();f.beginPath();f.arc(X(Math.log10(N)),Y(N),5*k,0,7);f.fill();
+ const used=probes.length-1;
+ $('read').innerHTML=`<span>probes used <b>${used}</b></span><span>worst case for this size <b>${worst}</b> = ⌊log₂ ${fmt(N)}⌋ + 1</span><span>one by one, worst case <b>${fmt(N)}</b>, average <b>${fmt((N+1)/2)}</b></span><span>target <b>#${fmt(target)}</b></span>`;
+ $('gmax').textContent=fmt(G.max);
+}
+$('n').oninput=e=>{N=Math.round(10**+e.target.value);newTarget();draw()};
+$('go').onclick=()=>{newTarget();draw()};$('step').onclick=()=>{probe();draw()};
+$('run').onclick=()=>{running=true;const t=()=>{if(!running)return;probe();draw();if(!probes[probes.length-1].found&&lo<=hi)setTimeout(t,380);else running=false};t()};
+function gnew(){G={max:1000,secret:1+Math.floor(Math.random()*1000),n:0,lo:1,hi:1000};$('msg').textContent='Binary search promises it in 10 tries or fewer.';$('guess').value=''}
+$('gnew').onclick=gnew;$('try').onclick=()=>{const v=Math.round(+$('guess').value);if(!v)return;G.n++;if(v===G.secret)$('msg').textContent=`Got it in ${G.n}. ${G.n<=10?'Within the 10-guess bound.':'Halving every time would have needed at most 10.'}`;else{if(v<G.secret)G.lo=Math.max(G.lo,v+1);else G.hi=Math.min(G.hi,v-1);$('msg').textContent=`${v} is too ${v<G.secret?'small':'big'}. Still possible: ${G.lo} to ${G.hi} (${G.hi-G.lo+1} numbers). Halfway is ${Math.floor((G.lo+G.hi)/2)}. Tries: ${G.n}`}};
+$('guess').onkeydown=e=>{if(e.key==='Enter')$('try').click()};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+gnew();newTarget();draw();addEventListener('resize',draw);
+</script></body></html>

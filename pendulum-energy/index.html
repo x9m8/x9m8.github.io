@@ -1,0 +1,75 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: The Pendulum's Energy Budget | x9m8</title>
+<meta name="description" content="A swinging pendulum trades height for speed. Watch kinetic and potential energy swap live, add friction, and see three ways a computer steps the same pendulum: one gains energy it never had.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:160px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:4em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:0}
+#read{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1fr 1.1fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>release angle <input id="a" type="range" min="5" max="175" step="1" value="60"><b class="v" id="av"></b></label>
+<label>length <input id="L" type="range" min="0.25" max="3" step="0.05" value="1"><b class="v" id="Lv"></b></label>
+<label>friction <input id="b" type="range" min="0" max="0.5" step="0.01" value="0"><b class="v" id="bv"></b></label>
+<label>computer time step <input id="dt" type="range" min="-3" max="-1" step="0.05" value="-1.7"><b class="v" id="dtv"></b></label>
+<button id="go">Release</button><button id="play">Pause</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Exact-step pendulum (RK4) with its energy bars</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Total energy over time, same pendulum stepped three ways</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),g0=9.81,D=Math.PI/180;
+let A=60,L=1,B=0,DT=0.02,play=true,simT=0;const m=1;
+let S={rk:[0,0],eu:[0,0],se:[0,0]},hist=[];
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+const acc=(th,w)=>-(g0/L)*Math.sin(th)-B*w;
+const E=([th,w])=>0.5*m*(L*w)**2+m*g0*L*(1-Math.cos(th));
+function stepRK([th,w],h){const k1=[w,acc(th,w)],k2=[w+h/2*k1[1],acc(th+h/2*k1[0],w+h/2*k1[1])],k3=[w+h/2*k2[1],acc(th+h/2*k2[0],w+h/2*k2[1])],k4=[w+h*k3[1],acc(th+h*k3[0],w+h*k3[1])];return[th+h/6*(k1[0]+2*k2[0]+2*k3[0]+k4[0]),w+h/6*(k1[1]+2*k2[1]+2*k3[1]+k4[1])]}
+function stepEU([th,w],h){return[th+h*w,w+h*acc(th,w)]}
+function stepSE([th,w],h){const w2=w+h*acc(th,w);return[th+h*w2,w2]}
+function reset(){const s=[A*D,0];S={rk:s.slice(),eu:s.slice(),se:s.slice()};hist=[];simT=0}
+function period(){// exact period by the arithmetic-geometric mean
+ const k=Math.sin(A*D/2);let a=1,b=Math.sqrt(1-k*k);for(let i=0;i<30;i++){const an=(a+b)/2;b=Math.sqrt(a*b);a=an}return 2*Math.PI*Math.sqrt(L/g0)/a}
+function advance(sec){let n=Math.max(1,Math.round(sec/DT));for(let i=0;i<n;i++){S.rk=stepRK(S.rk,DT);S.eu=stepEU(S.eu,DT);S.se=stepSE(S.se,DT);simT+=DT;
+  if(!hist.length||simT-hist[hist.length-1][0]>=0.02)hist.push([simT,E(S.rk),E(S.eu),E(S.se)])}
+ if(hist.length>3000)hist.splice(0,hist.length-3000)}
+function draw(){
+ $('av').textContent=A+'°';$('Lv').textContent=L.toFixed(2)+' m';$('bv').textContent=B.toFixed(2)+' /s';$('dtv').textContent=(DT*1000).toFixed(1)+' ms';
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1;
+ const ox=W*0.42,oy=H*0.42,R=Math.min(W*0.33,H*0.36),[th,w]=S.rk,bx=ox+R*Math.sin(th),by=oy+R*Math.cos(th);
+ g.strokeStyle='#21262d';g.lineWidth=k;g.beginPath();g.arc(ox,oy,R,0,7);g.stroke();
+ const h0=oy+R*Math.cos(A*D);g.setLineDash([5*k,5*k]);g.strokeStyle='#484f58';g.beginPath();g.moveTo(ox-R*1.1,h0);g.lineTo(ox+R*1.1,h0);g.stroke();g.setLineDash([]);
+ g.fillStyle='#8b949e';g.font=(11*k)+'px system-ui';g.fillText('release height',ox+R*0.75,h0-5*k);
+ g.strokeStyle='#c9d1d9';g.lineWidth=2*k;g.beginPath();g.moveTo(ox,oy);g.lineTo(bx,by);g.stroke();
+ g.fillStyle='#58a6ff';g.beginPath();g.arc(bx,by,11*k,0,7);g.fill();g.fillStyle='#e6edf3';g.beginPath();g.arc(ox,oy,3*k,0,7);g.fill();
+ const KE=0.5*m*(L*w)**2,PE=m*g0*L*(1-Math.cos(th)),E0=m*g0*L*(1-Math.cos(A*D)),bw=22*k,bh=H*0.6,bx0=W-150*k,by0=H*0.18;
+ for(const [i,lab,v,col] of [[0,'motion',KE,'#f0883e'],[1,'height',PE,'#58a6ff'],[2,'total',KE+PE,'#3fb950']]){const x=bx0+i*46*k;g.strokeStyle='#30363d';g.strokeRect(x,by0,bw,bh);const hh=bh*Math.min(1.2,v/E0);g.fillStyle=col;g.fillRect(x,by0+bh-hh,bw,hh);g.save();g.translate(x+bw/2+4*k,by0+bh+8*k);g.fillStyle='#8b949e';g.fillText(lab,-16*k,8*k);g.restore()}
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,pad=50*k,top=30*k,bot=H2-24*k;
+ if(hist.length>1){const t0=hist[0][0],t1=hist[hist.length-1][0];let mx=E0*1.05,mn=0;for(const h of hist){mx=Math.max(mx,h[1],h[2],h[3])}mx=Math.min(mx,E0*6);
+  const X=t=>pad+(t-t0)/Math.max(1e-6,t1-t0)*(W2-pad-12*k),Y=v=>bot-(Math.min(v,mx)-mn)/(mx-mn)*(bot-top);
+  f.strokeStyle='#21262d';f.lineWidth=k;f.beginPath();f.moveTo(pad,Y(E0));f.lineTo(W2-12*k,Y(E0));f.stroke();f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';f.fillText('start',8*k,Y(E0)+4*k);f.fillText('0',pad-14*k,bot);f.fillText(`${(t1-t0).toFixed(0)} s shown`,W2-90*k,H2-8*k);
+  for(const [ix,col,lab] of [[2,'#f85149','Euler (gains energy)'],[3,'#d2a8ff','semi-implicit Euler'],[1,'#3fb950','RK4']]){f.strokeStyle=col;f.lineWidth=2*k;f.beginPath();hist.forEach((h,i)=>i?f.lineTo(X(h[0]),Y(h[ix])):f.moveTo(X(h[0]),Y(h[ix])));f.stroke()}
+  f.fillStyle='#f85149';f.fillText('Euler',pad+8*k,top+12*k);f.fillStyle='#d2a8ff';f.fillText('semi-implicit Euler',pad+60*k,top+12*k);f.fillStyle='#3fb950';f.fillText('RK4',pad+190*k,top+12*k)}
+ const T=period(),T0=2*Math.PI*Math.sqrt(L/g0),vmax=Math.sqrt(2*g0*L*(1-Math.cos(A*D)));
+ $('read').innerHTML=`<span>speed at bottom (no friction) <b>${vmax.toFixed(3)} m/s</b></span><span>period <b>${T.toFixed(4)} s</b></span><span>small-angle formula <b>${T0.toFixed(4)} s</b> (${((T/T0-1)*100).toFixed(2)}% short)</span><span>energy drift after ${simT.toFixed(0)} s: Euler <b>${(((E(S.eu)/E0)-1)*100).toFixed(1)}%</b>, semi-implicit <b>${(((E(S.se)/E0)-1)*100).toFixed(2)}%</b>, RK4 <b>${(((E(S.rk)/E0)-1)*100).toFixed(4)}%</b></span>`;
+}
+let last=performance.now();function loop(now){const dt=Math.min(0.05,(now-last)/1000);last=now;if(play)advance(dt);draw();requestAnimationFrame(loop)}
+$('a').oninput=e=>{A=+e.target.value;reset()};$('L').oninput=e=>{L=+e.target.value;reset()};$('b').oninput=e=>{B=+e.target.value;reset()};$('dt').oninput=e=>{DT=10**+e.target.value;reset()};
+$('go').onclick=reset;$('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+DT=10**-1.7;reset();requestAnimationFrame(loop);
+window.__run=s=>{advance(s);draw();return [E(S.rk),E(S.eu),E(S.se)]};
+</script></body></html>

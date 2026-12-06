@@ -1,0 +1,73 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Clearing a Matrix With Rotations | x9m8</title>
+<meta name="description" content="Step through a Givens QR factorization: each rotation turns one pair of rows by a computed angle and deletes exactly one entry. Live cos and sin, the arrow being turned, Q, R, and the check that Q times R gives back the matrix.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+select{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:5px}
+#main{flex:1;display:grid;grid-template-rows:auto 1fr;gap:8px;min-height:0}
+#mats{display:flex;flex-wrap:wrap;gap:18px;align-items:flex-start}
+.mat{display:inline-grid;gap:3px;padding:6px 8px;border-left:2px solid #8b949e;border-right:2px solid #8b949e;border-radius:6px}
+.mat input,.mat div{width:64px;text-align:right;font:13px ui-monospace,monospace;padding:4px 5px;border-radius:4px;background:#010409;border:1px solid #30363d;color:#e6edf3}
+.mat div.z{color:#3fb950;border-color:#238636}.mat div.hot{border-color:#f0c674;color:#f0c674}.mat div.tgt{border-color:#f85149;color:#f85149}
+.cap{font-size:12px;color:#8b949e;margin-bottom:4px}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block}
+.box{position:relative;min-height:220px}
+#read{font-size:13px}#read b{color:#f0883e;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e}
+</style></head><body><div id="app">
+<div id="top">
+<label>size <select id="sz"><option>3</option><option selected>4</option><option>5</option></select></label>
+<button id="ex">Video's matrix</button><button id="rnd">Random</button><button id="step">Next rotation</button><button id="all">Run all</button><button id="back">Start over</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="main"><div id="mats"><div><div class="cap">Your matrix A (edit any entry)</div><div id="A" class="mat"></div></div><div><div class="cap">Working copy → becomes R</div><div id="R" class="mat"></div></div><div><div class="cap">Q (product of the rotations)</div><div id="Q" class="mat"></div></div></div>
+<div class="box"><canvas id="c"></canvas><div class="tag">The pair being turned: column entries (a, b) from the two active rows, rotated onto the axis</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id);
+let n=4,A=[[2,1,3,1],[4,3,1,2],[1,5,2,4],[3,2,6,1]],R,Q,plan,pi,last=null,anim=1;
+const clone=M=>M.map(r=>r.slice()),I=n=>Array.from({length:n},(_,i)=>Array.from({length:n},(_,j)=>+(i===j)));
+function makePlan(){plan=[];for(let j=0;j<n-1;j++)for(let i=n-1;i>j;i--)plan.push([i-1,i,j])}// zero A[i][j] using rows i-1,i
+function start(){R=clone(A);Q=I(n);makePlan();pi=0;last=null;render()}
+function step(){if(pi>=plan.length)return;const [p,q,j]=plan[pi++];const a=R[p][j],b=R[q][j],r=Math.hypot(a,b);let c=1,s=0;if(r>1e-14){c=a/r;s=b/r}
+ for(let k=0;k<n;k++){const x=R[p][k],y=R[q][k];R[p][k]=c*x+s*y;R[q][k]=-s*x+c*y}R[q][j]=0;
+ for(let k=0;k<n;k++){const x=Q[k][p],y=Q[k][q];Q[k][p]=c*x+s*y;Q[k][q]=-s*x+c*y}
+ last={p,q,j,a,b,r,c,s};anim=0;render()}
+const fmt=v=>Math.abs(v)<5e-13?'0':(+v.toFixed(3)).toString();
+function grid(id,M,cls){const el=$(id);el.style.gridTemplateColumns=`repeat(${n},auto)`;el.innerHTML='';M.forEach((row,i)=>row.forEach((v,j)=>{let d;if(id==='A'){d=document.createElement('input');d.value=v;d.oninput=()=>{A[i][j]=+d.value||0;start()}}else{d=document.createElement('div');d.textContent=fmt(v);const c=cls&&cls(i,j,v);if(c)d.className=c}el.appendChild(d)}))}
+function render(){
+ grid('A',A);const nxt=plan[pi];
+ grid('R',R,(i,j,v)=>{if(nxt&&i===nxt[1]&&j===nxt[2])return'tgt';if(last&&(i===last.p||i===last.q))return'hot';if(i>j&&Math.abs(v)<5e-13)return'z';return''});
+ grid('Q',Q);
+ // checks
+ let err=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++){let s=0;for(let k=0;k<n;k++)s+=Q[i][k]*R[k][j];err=Math.max(err,Math.abs(s-A[i][j]))}
+ let orth=0;for(let i=0;i<n;i++)for(let j=0;j<n;j++){let s=0;for(let k=0;k<n;k++)s+=Q[k][i]*Q[k][j];orth=Math.max(orth,Math.abs(s-(i===j?1:0)))}
+ const colN=j=>Math.sqrt(R.reduce((a,r)=>a+r[j]*r[j],0)),colA=j=>Math.sqrt(A.reduce((a,r)=>a+r[j]*r[j],0));
+ $('read').innerHTML=`rotation <b>${pi} of ${plan.length}</b>`+(last?` · rows ${last.p+1} and ${last.q+1}, column ${last.j+1}: (a, b) = (<b>${fmt(last.a)}</b>, <b>${fmt(last.b)}</b>) → (<b>${fmt(last.r)}</b>, 0) · cos θ = <b>${last.c.toFixed(4)}</b>, sin θ = <b>${last.s.toFixed(4)}</b>, θ = <b>${(Math.atan2(last.s,last.c)*180/Math.PI).toFixed(2)}°</b>`:'')+` · largest |QR − A| <b>${err.toExponential(1)}</b> · |QᵀQ − I| <b>${orth.toExponential(1)}</b> · column 1 length before/after <b>${colA(0).toFixed(4)} / ${colN(0).toFixed(4)}</b>`+(pi>=plan.length?' · <b style="color:#3fb950">R is upper triangular</b>':'');
+ drawVec();
+}
+function drawVec(){const c=$('c'),b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);const g=c.getContext('2d'),W=c.width,H=c.height;
+ const L=last||{a:6,b:8,r:10,c:0.6,s:0.8};const th=Math.atan2(L.s,L.c)*anim;const S=Math.min(W*0.4,H*0.8)/Math.max(1e-9,L.r),ox=W*0.3,oy=H*0.82;
+ g.strokeStyle='#21262d';g.lineWidth=k;for(let i=-20;i<=20;i++){g.beginPath();g.moveTo(ox+i*S,0);g.lineTo(ox+i*S,H);g.stroke()}
+ g.strokeStyle='#30363d';g.beginPath();g.moveTo(0,oy);g.lineTo(W,oy);g.moveTo(ox,0);g.lineTo(ox,H);g.stroke();
+ const x=L.a*Math.cos(th)+L.b*Math.sin(th),y=-L.a*Math.sin(th)+L.b*Math.cos(th);
+ g.strokeStyle='rgba(88,166,255,.35)';g.setLineDash([5*k,5*k]);g.beginPath();g.arc(ox,oy,L.r*S,-Math.PI/2-0.1,0.1,false);g.stroke();g.setLineDash([]);
+ g.strokeStyle='#58a6ff';g.lineWidth=3*k;g.beginPath();g.moveTo(ox,oy);g.lineTo(ox+x*S,oy-y*S);g.stroke();g.fillStyle='#58a6ff';g.beginPath();g.arc(ox+x*S,oy-y*S,5*k,0,7);g.fill();
+ g.fillStyle='#e6edf3';g.font=(13*k)+'px system-ui';g.fillText(`(${fmt(x)}, ${fmt(y)})   length ${fmt(Math.hypot(x,y))}`,ox+x*S+10*k,oy-y*S-8*k);
+ g.fillStyle='#8b949e';g.font=(12*k)+'px system-ui';g.fillText(last?'row '+(last.p+1)+' entry →':'',ox+L.r*S*0.55,oy+18*k);
+ if(anim<1){anim=Math.min(1,anim+0.04);requestAnimationFrame(drawVec)}}
+$('sz').onchange=e=>{n=+e.target.value;A=Array.from({length:n},()=>Array.from({length:n},()=>1+Math.floor(Math.random()*9)));start()};
+$('ex').onclick=()=>{n=4;$('sz').value=4;A=[[2,1,3,1],[4,3,1,2],[1,5,2,4],[3,2,6,1]];start()};
+$('rnd').onclick=()=>{A=Array.from({length:n},()=>Array.from({length:n},()=>Math.round((Math.random()*18-9)*10)/10));start()};
+$('step').onclick=step;$('back').onclick=start;
+$('all').onclick=()=>{const t=()=>{if(pi<plan.length){step();setTimeout(t,700)}};t()};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+addEventListener('resize',()=>drawVec());start();
+window.__all=()=>{while(pi<plan.length)step();return $('read').textContent};
+</script></body></html>

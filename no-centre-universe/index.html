@@ -1,0 +1,65 @@
+<!DOCTYPE html>
+<html lang="en"><head><meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Visual Math: Every Galaxy Thinks It Is the Centre | x9m8</title>
+<meta name="description" content="Stretch a grid of galaxies and stand on any one of them: every galaxy sees the others recede at a speed proportional to distance, the same Hubble law everywhere. Change H0 and see the Hubble time.">
+<style>
+*{box-sizing:border-box}html,body{margin:0;height:100%;background:#0d1117;color:#e6edf3;font:14px/1.4 system-ui,sans-serif}
+#app{display:flex;flex-direction:column;height:100%;padding:8px;gap:8px}
+#top{display:flex;flex-wrap:wrap;gap:10px 18px;align-items:center}
+label{display:flex;align-items:center;gap:8px;white-space:nowrap}
+input[type=range]{width:180px;accent-color:#58a6ff}
+button{background:#21262d;color:#e6edf3;border:1px solid #30363d;border-radius:6px;padding:6px 11px;font:inherit;cursor:pointer}
+button:hover{background:#30363d}
+b.v{font-variant-numeric:tabular-nums;color:#58a6ff;min-width:6em;display:inline-block}
+#plots{flex:1;display:grid;grid-template-rows:1.3fr 1fr;gap:8px;min-height:0}
+canvas{width:100%;height:100%;background:#010409;border:1px solid #30363d;border-radius:6px;display:block;cursor:crosshair}
+.box{position:relative;min-height:0}
+#read{display:flex;flex-wrap:wrap;gap:6px 22px;font-size:13px}
+#read span b{color:#f0883e;font-variant-numeric:tabular-nums}
+.tag{position:absolute;left:10px;top:8px;font-size:12px;color:#8b949e;pointer-events:none}
+@media(min-width:900px){#plots{grid-template-rows:none;grid-template-columns:1.25fr 1fr}}
+</style></head><body><div id="app">
+<div id="top">
+<label>H₀ <input id="h" type="range" min="50" max="90" step="0.1" value="70"><b class="v" id="hv"></b></label>
+<label>grid spacing now <input id="s" type="range" min="1" max="20" step="0.5" value="8"><b class="v" id="sv"></b></label>
+<button id="play">Pause</button><button id="rev">Run backwards</button><button id="mid">Stand in the middle</button><button id="edge">Stand at the edge</button><button id="fs">Full screen</button>
+</div>
+<div id="read"></div>
+<div id="plots"><div class="box"><canvas id="c1"></canvas><div class="tag">Click any galaxy to stand on it. Arrows: how fast each neighbour moves away from you.</div></div><div class="box"><canvas id="c2"></canvas><div class="tag">Speed away from you against distance today (every dot is a galaxy)</div></div></div>
+</div>
+<script>
+const $=id=>document.getElementById(id),C=299792.458;
+let H0=70,SP=8,play=true,dir=1,a=1,obs=null;const G=11;const gal=[];
+for(let i=0;i<G;i++)for(let j=0;j<G;j++)gal.push({i:i-(G-1)/2+(Math.random()-0.5)*0.18,j:j-(G-1)/2+(Math.random()-0.5)*0.18,hue:190+Math.random()*60});
+obs=gal[Math.floor(gal.length/2)];
+function fit(c){const b=c.getBoundingClientRect(),k=devicePixelRatio||1;c.width=Math.max(1,b.width*k);c.height=Math.max(1,b.height*k);return c.getContext('2d')}
+const posMpc=q=>[q.i*SP*a,q.j*SP*a];
+function draw(){
+ $('hv').textContent=H0.toFixed(1)+' km/s/Mpc';$('sv').textContent=SP+' Mpc';
+ const c=$('c1'),g=fit(c),W=c.width,H=c.height,k=devicePixelRatio||1,pix=Math.min(W,H)/(G*1.05)/SP;// pixels per Mpc at a=1
+ const o=posMpc(obs),cx=W/2,cy=H/2;
+ const vis=a*pix;// keep the camera on the observer
+ const vmax=H0*Math.hypot(SP*(G-1),SP*(G-1));
+ for(const q of gal){const p=posMpc(q),dx=p[0]-o[0],dy=p[1]-o[1],X=cx+dx*pix,Y=cy+dy*pix;if(X<-20||Y<-20||X>W+20||Y>H+20)continue;
+  const d=Math.hypot(dx,dy),v=H0*d;if(q!==obs&&d>0){const L=Math.min(46*k,8*k+v/vmax*60*k);g.strokeStyle=`rgba(${Math.round(140+115*Math.min(1,v/vmax*1.6))},${Math.round(150-60*Math.min(1,v/vmax*1.6))},${Math.round(255-150*Math.min(1,v/vmax*1.6))},.75)`;g.lineWidth=1.3*k;g.beginPath();g.moveTo(X,Y);g.lineTo(X+dx/d*L,Y+dy/d*L);g.stroke()}
+  g.fillStyle=q===obs?'#f0c674':`hsl(${q.hue} 70% 78%)`;g.shadowColor=g.fillStyle;g.shadowBlur=(q===obs?14:6)*k;g.beginPath();g.arc(X,Y,(q===obs?6:2.6)*k,0,7);g.fill();g.shadowBlur=0}
+ g.fillStyle='#f0c674';g.font=(12*k)+'px system-ui';g.fillText('you',cx+9*k,cy-9*k);
+ g.fillStyle='#8b949e';g.fillText(`scale factor a = ${a.toFixed(3)} (1 = today)`,12*k,H-12*k);
+ const c2=$('c2'),f=fit(c2),W2=c2.width,H2=c2.height,px=58*k,top=28*k,bot=H2-28*k;const dmax=SP*(G-1)*1.42,X2=d=>px+d/dmax*(W2-px-14*k),Y2=v=>bot-v/(H0*dmax)*(bot-top);
+ f.strokeStyle='#21262d';f.lineWidth=k;f.fillStyle='#8b949e';f.font=(11*k)+'px system-ui';
+ for(let i=0;i<=4;i++){const d=dmax*i/4;f.beginPath();f.moveTo(X2(d),top);f.lineTo(X2(d),bot);f.stroke();f.fillText(d.toFixed(0)+' Mpc',X2(d)-14*k,H2-10*k);const v=H0*dmax*i/4;f.beginPath();f.moveTo(px,Y2(v));f.lineTo(W2-14*k,Y2(v));f.stroke();f.fillText(Math.round(v).toLocaleString(),6*k,Y2(v)+4*k)}
+ f.strokeStyle='#f0c674';f.lineWidth=1.6*k;f.beginPath();f.moveTo(X2(0),Y2(0));f.lineTo(X2(dmax),Y2(H0*dmax));f.stroke();
+ for(const q of gal){if(q===obs)continue;const p=posMpc(q),d=Math.hypot(p[0]-o[0],p[1]-o[1])/a;f.fillStyle=`hsl(${q.hue} 70% 70%)`;f.beginPath();f.arc(X2(d),Y2(H0*d),2.6*k,0,7);f.fill()}
+ f.fillStyle='#8b949e';f.fillText('km/s',8*k,top-8*k);
+ const tH=977.8/H0,far=SP*(G-1)*Math.SQRT2;
+ $('read').innerHTML=`<span>Hubble time 1/H₀ <b>${tH.toFixed(2)} billion years</b></span><span>speed at 1 Mpc <b>${H0.toFixed(1)} km/s</b></span><span>speed at 100 Mpc <b>${(H0*100).toLocaleString()} km/s</b> (${(H0*100/C*100).toFixed(1)}% of light)</span><span>distance where v = c <b>${(C/H0).toFixed(0)} Mpc</b> (${(C/H0*3.2616/1000).toFixed(1)} billion light-years)</span><span>farthest galaxy from you <b>${(far/1).toFixed(0)} Mpc</b></span>`;
+}
+function loop(){if(play){a*=1+dir*0.0025;if(a>1.6)a=1.6,dir=-1;if(a<0.35)a=0.35,dir=1}draw();requestAnimationFrame(loop)}
+$('h').oninput=e=>{H0=+e.target.value};$('s').oninput=e=>{SP=+e.target.value};
+$('play').onclick=()=>{play=!play;$('play').textContent=play?'Pause':'Play'};$('rev').onclick=()=>{dir=-dir;$('rev').textContent=dir>0?'Run backwards':'Run forwards'};
+$('mid').onclick=()=>{obs=gal[Math.floor(gal.length/2)]};$('edge').onclick=()=>{obs=gal[1]};
+$('c1').onclick=e=>{const c=$('c1'),k=devicePixelRatio||1,r=c.getBoundingClientRect(),x=(e.clientX-r.left)*k,y=(e.clientY-r.top)*k,W=c.width,H=c.height,pix=Math.min(W,H)/(G*1.05)/SP,o=posMpc(obs);let best=null,bd=1e9;for(const q of gal){const p=posMpc(q),X=W/2+(p[0]-o[0])*pix,Y=H/2+(p[1]-o[1])*pix,d=Math.hypot(X-x,Y-y);if(d<bd){bd=d;best=q}}if(best)obs=best};
+$('fs').onclick=()=>{document.fullscreenElement?document.exitFullscreen():document.documentElement.requestFullscreen&&document.documentElement.requestFullscreen()};
+loop();
+</script></body></html>
